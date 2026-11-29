@@ -20,4 +20,7 @@ Status: accepted
 - Modules jpm-intellij made earlier that are gone are removed, and so are modules IntelliJ made for these
   folders on its own.
 - Workspace dependencies refer to modules of the same jpm project.
+- Inside a workspace's folder only the modules its `"workspace"` list names are loaded. Any other
+  `project.jsonc` there (a scratch folder, a fixture) is not part of the workspace as jpm sees it, so the
+  IDE does not load it either (`JpmSync.collectInfos`).
 - IntelliJ's own builder writes elsewhere than jpm, so the two never trip over each other.

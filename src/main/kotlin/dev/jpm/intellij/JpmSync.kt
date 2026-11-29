@@ -195,18 +195,20 @@ class JpmSync(private val project: Project) : Disposable {
 
     /**
      * Loads each jpm project among [roots] once: a folder that a project loaded before it covers (its
-     * workspace's modules) is not loaded again. A project that fails to load keeps its [previous] load, so
-     * its modules stay, and is reported in [Loaded.failures].
+     * workspace's modules) is not loaded again. Inside a workspace's folder only the modules its
+     * project.jsonc lists are loaded; other project.jsonc files there are skipped. A project that fails to
+     * load keeps its [previous] load, so its modules stay, and is reported in [Loaded.failures].
      */
     fun collectInfos(roots: List<Path>, previous: Map<Path, JpmProjectInfo>, load: (Path) -> JpmProjectInfo): Loaded {
         val covered = HashSet<Path>()
         val infos = ArrayList<JpmProjectInfo>()
         val byRoot = LinkedHashMap<Path, JpmProjectInfo>()
         val failures = ArrayList<String>()
+        val workspaces = ArrayList<Path>()
         fun norm(p: Path): Path = try { p.toRealPath() } catch (e: java.io.IOException) { p.toAbsolutePath().normalize() }
         for (dir in roots) {
             val key = norm(dir)
-            if (key in covered) continue
+            if (key in covered || workspaces.any { key.startsWith(it) }) continue
             val info = try {
                 load(dir)
             } catch (e: LoadException) {
@@ -218,6 +220,7 @@ class JpmSync(private val project: Project) : Disposable {
             covered.add(key)
             covered.add(projectDir)
             info.modules.forEach { covered.add(norm(Path.of(it.dir))) }
+            if (info.workspace) workspaces.add(projectDir)
             infos.add(info)
             byRoot[key] = info
         }

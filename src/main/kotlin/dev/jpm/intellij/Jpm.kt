@@ -60,7 +60,7 @@ object Jpm {
      * Every folder with a project.jsonc in [base] (itself included), down to [maxDepth] levels, shallowest
      * first: a project, the projects nested in it (test fixtures, examples), and projects in folders that are
      * not projects themselves. Workspace modules are among them; [JpmSync] loads them through their
-     * workspace. Hidden folders and build output are skipped.
+     * workspace, and skips the other folders in a workspace. Hidden folders and build output are skipped.
      */
     fun findRoots(base: Path, maxDepth: Int = 6): List<Path> {
         val out = ArrayList<Pair<Int, Path>>()

@@ -164,6 +164,35 @@ class JpmProjectSetupTest : HeavyPlatformTestCase() {
         }
     }
 
+    /** Inside a workspace only the modules its project.jsonc lists load; other project.jsonc files there are skipped. */
+    fun testWorkspaceLoadsOnlyListedModules() {
+        val base = Files.createTempDirectory("jpm-ws")
+        try {
+            val ws = base.resolve("ws")
+            val listed = ws.resolve("api")
+            val unlisted = ws.resolve("scratch")
+            val deep = ws.resolve("api/fixtures/demo")
+            val outside = base.resolve("other")
+            listOf(listed, unlisted, deep, outside).forEach { Files.createDirectories(it) }
+            fun info(dir: Path, workspace: Boolean, vararg modules: Path) = JpmProjectInfo().apply {
+                projectDir = dir.toString()
+                name = dir.fileName.toString()
+                this.workspace = workspace
+                this.modules = (if (modules.isEmpty()) listOf(dir) else modules.toList())
+                    .map { m -> JpmModuleInfo().apply { name = m.fileName.toString(); this.dir = m.toString() } }
+            }
+            val ran = ArrayList<Path>()
+            val loaded = JpmSync.get(project).collectInfos(listOf(outside, ws, listed, unlisted, deep), emptyMap()) { dir ->
+                ran.add(dir)
+                if (dir == ws) info(dir, true, listed) else info(dir, false)
+            }
+            assertEquals(listOf(outside, ws), ran)
+            assertEquals(listOf("other", "ws"), loaded.infos.map { it.name })
+        } finally {
+            base.toFile().deleteRecursively()
+        }
+    }
+
     /** A project that fails to load keeps what it had; the others load. */
     fun testFailedProjectKeepsItsLastLoad() {
         val base = Files.createTempDirectory("jpm-fail")
