@@ -34,7 +34,9 @@ up: open a folder with a `project.jsonc` and it is ready to code in, with nothin
   reports) are highlighted at the line they are about.
 - **Nested projects.** Every jpm project in the opened folder is loaded: the folder's own, projects nested
   inside it (test fixtures, examples), and projects in subfolders of a folder that is not one (a monorepo, a
-  backend next to a frontend). A workspace's modules load with their workspace. Each project gets its own
+  backend next to a frontend). A workspace's modules load with their workspace; inside a workspace's folder
+  only the modules its `"workspace"` list names are loaded, and any other `project.jsonc` there is ignored.
+  Each project gets its own
   section in the tool window, and its commands run in its folder. Hidden folders and build output are not
   searched. A nested project that fails to load (a deliberately broken fixture, say) keeps its last loaded
   state and is reported, without holding up the others.
