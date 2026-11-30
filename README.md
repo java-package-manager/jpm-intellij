@@ -64,11 +64,12 @@ up: open a folder with a `project.jsonc` and it is ready to code in, with nothin
   Gradle or Maven, such as CI workflows, Dockerfiles, scripts, Renovate or Dependabot settings, `.gitignore`
   entries and run configurations; double-click one to open it. See
   [MIGRATION.md](https://github.com/java-package-manager/jpm/blob/main/MIGRATION.md).
-- **Format on save.** With **Run jpm format on Java files when they are saved** on in the jpm settings, saving
-  a Java file in a jpm project formats it with `jpm format --stdin` (needs
-  [jpm-format](https://github.com/java-package-manager/jpm-format), `jpm add -g
-  github:java-package-manager/jpm-format`), with the project's own formatter settings. A file that does not
-  parse is saved as it is.
+- **Format on save.** In a jpm project that declares
+  [jpm-format](https://github.com/java-package-manager/jpm-format) in the `"extensions"` of its `project.jsonc`
+  (`jpm add github:java-package-manager/jpm-format`), saving a file formats it with `jpm format --stdin`, with
+  the project's own formatter settings. jpm-format decides which files it formats; a file it does not format, or
+  one that does not parse, is saved as it is. **Run jpm format on files when they are saved** in the jpm settings
+  turns it off.
 - **New projects and modules.** jpm is a build system in the Java wizard, next to IntelliJ, Maven and
   Gradle (**File | New | Project** or **File | New | Module**, Java, Build system: jpm), and **File | New |
   Project | jpm** is there too; both run `jpm init`, and there is no JDK to pick. A new module inside a jpm

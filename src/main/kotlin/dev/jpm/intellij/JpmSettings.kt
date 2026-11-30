@@ -26,8 +26,8 @@ class JpmSettingsState : BaseState() {
     /** Keep a run configuration for every main entry and script. */
     var runConfigurations by property(true)
 
-    /** Run `jpm format` on Java files when they are saved. */
-    var formatOnSave by property(false)
+    /** Run `jpm format` on files when they are saved, in projects that declare jpm-format. */
+    var formatOnSave by property(true)
 
     /** Install jpm upgrades and global extension updates found when the IDE starts, instead of offering them. */
     var autoUpdate by property(false)
@@ -62,9 +62,9 @@ class JpmConfigurable : BoundConfigurable("jpm") {
                     .bindSelected({ state.runConfigurations }, { state.runConfigurations = it })
             }
             row {
-                checkBox("Run jpm format on Java files when they are saved")
+                checkBox("Run jpm format on files when they are saved")
                     .bindSelected({ state.formatOnSave }, { state.formatOnSave = it })
-                    .comment("Needs jpm-format: jpm add -g github:java-package-manager/jpm-format")
+                    .comment("In projects that declare jpm-format in their \"extensions\"")
             }
             group("Updates") {
                 row {

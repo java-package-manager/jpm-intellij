@@ -17,8 +17,9 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 
 /**
- * Runs `jpm format --stdin <file>` on the Java files of jpm projects when they are saved, if
- * [JpmSettingsState.formatOnSave] is on, and puts jpm-format's output into the document.
+ * Runs `jpm format --stdin <file>` on every file saved in a jpm project that declares jpm-format in its
+ * `"extensions"`, unless [JpmSettingsState.formatOnSave] is off, and puts jpm-format's output into the document.
+ * jpm-format decides what to do with a file: one it does not format comes back as it was.
  */
 class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatingActionOnSave() {
     override val presentableName: String = "jpm format"
@@ -29,10 +30,12 @@ class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatin
     override suspend fun updateDocument(project: Project, document: Document) {
         val (path, text, stamp) = readAction {
             val file = FileDocumentManager.getInstance().getFile(document) ?: return@readAction null
-            if (!file.isInLocalFileSystem || !isFormatted(file.name)) return@readAction null
+            if (!file.isInLocalFileSystem) return@readAction null
             Triple(file.toNioPath(), document.text, document.modificationStamp)
         } ?: return
-        val dir = rootFor(path, JpmSync.get(project).roots()) ?: return
+        val sync = JpmSync.get(project)
+        if (!declaresJpmFormat(path, sync.infos.orEmpty())) return
+        val dir = rootFor(path, sync.roots()) ?: return
         val formatted = withContext(Dispatchers.IO) { format(project, dir, path, text) } ?: return
         if (formatted == text) return
         edtWriteAction {
@@ -56,7 +59,7 @@ class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatin
         val out = handler.runProcess(TIMEOUT_MS)
         if (out.isTimeout || out.isCancelled) return null
         if (out.exitCode == 0) return out.stdout
-        if (out.stdout.isEmpty()) {
+        if (out.stdout.isEmpty() && text.isNotEmpty()) {
             log.info("jpm format --stdin $path exited with ${out.exitCode}: ${out.stderr}")
             warnOnce(project, out.stderr)
         }
@@ -81,11 +84,18 @@ class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatin
         @Volatile
         private var warned = false
 
-        fun isFormatted(fileName: String): Boolean = fileName.endsWith(".java")
+        private const val EXTENSION = "format"
 
         /** The innermost jpm project folder among [roots] that holds [file], or null when none does. */
         fun rootFor(file: Path, roots: List<Path>): Path? =
             roots.filter { file.startsWith(it) }.maxByOrNull { it.nameCount }
+
+        /** Whether the innermost loaded project that holds [file] declares jpm-format in its `"extensions"`. */
+        fun declaresJpmFormat(file: Path, infos: List<JpmProjectInfo>): Boolean =
+            infos.filter { it.projectDir.isNotEmpty() && file.startsWith(Path.of(it.projectDir)) }
+                .maxByOrNull { Path.of(it.projectDir).nameCount }
+                ?.extensionList.orEmpty()
+                .any { it.name == EXTENSION && it.source == "project" }
 
         fun edit(old: String, new: String): Edit {
             var prefix = 0

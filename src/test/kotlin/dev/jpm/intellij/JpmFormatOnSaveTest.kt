@@ -31,10 +31,18 @@ class JpmFormatOnSaveTest {
         assertNull(JpmFormatOnSave.rootFor(Path.of("/elsewhere/A.java"), roots))
     }
 
+    private fun project(dir: String, vararg extensions: Pair<String, String>) = JpmProjectInfo().apply {
+        projectDir = dir
+        extensionList = extensions.map { (name, source) -> JpmExtensionInfo(name, source, "1.0.0", null, emptyList()) }
+    }
+
     @Test
-    fun onlyJavaFilesAreFormatted() {
-        assertTrue(JpmFormatOnSave.isFormatted("A.java"))
-        assertFalse(JpmFormatOnSave.isFormatted("project.jsonc"))
-        assertFalse(JpmFormatOnSave.isFormatted("build.kts"))
+    fun aProjectThatDeclaresJpmFormatUsesIt() {
+        val infos = listOf(project("/w", "format" to "project"), project("/w/tools", "format" to "global"),
+            project("/other", "publish" to "project"))
+        assertTrue(JpmFormatOnSave.declaresJpmFormat(Path.of("/w/core/src/A.java"), infos))
+        assertFalse(JpmFormatOnSave.declaresJpmFormat(Path.of("/w/tools/src/A.java"), infos))
+        assertFalse(JpmFormatOnSave.declaresJpmFormat(Path.of("/other/src/A.java"), infos))
+        assertFalse(JpmFormatOnSave.declaresJpmFormat(Path.of("/elsewhere/A.java"), infos))
     }
 }
