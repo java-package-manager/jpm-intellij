@@ -32,6 +32,11 @@ up: open a folder with a `project.jsonc` and it is ready to code in, with nothin
   with its newest version (needs a jpm that answers `dependencies/search`, protocol 1.2). When the file is
   saved, jpm's own warnings and errors about the manifest, its dependencies and its license (what `jpm check`
   reports) are highlighted at the line they are about.
+- **Extension settings files.** The settings file of each extension the project can run, such as
+  `jpm-format.jsonc` or `mc-publish.jsonc`, gets completion, documentation and validation from the schema the
+  extension declares, without a `"$schema"` line, in the project's folder and its modules' folders, where the
+  extension reads it. The schema comes from the installed version of the extension (or from the URL it names),
+  so it describes the settings that version reads. Needs jpm 0.26.0 or newer (protocol 1.5).
 - **Nested projects.** Every jpm project in the opened folder is loaded: the folder's own, projects nested
   inside it (test fixtures, examples), and projects in subfolders of a folder that is not one (a monorepo, a
   backend next to a frontend). A workspace's modules load with their workspace; inside a workspace's folder
@@ -121,6 +126,11 @@ The plugin does not bundle jpm's schema. It asks jpm for the schema built into i
 it in the IDE's system folder, and serves that file for every `project.jsonc` (also for manifests whose
 `"$schema"` names jpm's published schema). jpm is asked again when
 the project reloads after jpm was upgraded, or when its path changes in the settings.
+
+Extensions' settings schemas are not bundled either: jpm's `extensions/list` names each extension's settings
+file and the schema file in the extension's checkout (or a URL), and the plugin serves it for files of that name
+in the folders of the loaded projects and modules. It follows every reload, so adding, updating or removing an
+extension changes the schema.
 
 ## Building
 
