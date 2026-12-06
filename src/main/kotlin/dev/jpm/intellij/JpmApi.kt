@@ -56,7 +56,7 @@ object JpmApi {
         info(project, classpaths, client.jpmVersion()).apply { extensionList = extensions.map(::extension) }
     }
 
-    fun extension(e: dev.jpm.api.model.Extension) = JpmExtensionInfo(e.id(), e.key(), e.source(), e.version(), e.description(),
+    fun extension(e: dev.jpm.api.model.Extension) = JpmExtensionInfo(e.id() ?: e.key().orEmpty(), e.key(), e.source(), e.version(), e.description(),
         e.commands().orEmpty().map(::command), e.after().orEmpty(),
         e.checks().orEmpty().map { JpmExtensionCheck(it.id(), it.description()) })
 

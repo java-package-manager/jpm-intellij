@@ -53,6 +53,9 @@ class JpmCommandsTest {
         assertEquals("name", c.arguments.single().argument)
         assertTrue(c.arguments.single().repeatable)
         assertEquals(listOf("module", null), c.options.map { it.argument })
+        val old = JpmApi.extension(Extension(null, "github:someone/tool", "1.0.0", "global", null, null, null, null))
+        assertEquals("github:someone/tool", old.id)
+        assertEquals(emptyList<JpmExtensionCommand>(), old.commands)
     }
 
     @Test

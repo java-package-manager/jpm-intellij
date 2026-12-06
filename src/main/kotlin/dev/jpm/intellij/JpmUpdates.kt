@@ -23,7 +23,7 @@ object JpmUpdates {
 
     data class JpmUpdate(val version: String, val current: String)
 
-    /** A global extension with a newer release: [name] as jpm prints it (its id, or `jpm-<name>` before jpm 0.23). */
+    /** A global extension with a newer release: [name] as jpm prints it, its folder among the global extensions. */
     data class ExtensionUpdate(val name: String, val current: String, val version: String)
 
     data class Found(val jpm: JpmUpdate?, val extensions: List<ExtensionUpdate>) {
