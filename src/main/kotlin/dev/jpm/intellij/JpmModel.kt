@@ -38,9 +38,17 @@ class JpmCommandArgument(val name: String, val argument: String?, val descriptio
 
 /**
  * An option of a command, such as `--module`; [argument] is the kind of value it takes (`module`, `file`, `dir` or
- * any other word), or null for a flag.
+ * any other word), or null for a flag. [shortName] is its short form, such as `-m`, which jpm 0.24 accepts in its
+ * place (jpm's ADR 0025).
  */
-class JpmCommandOption(val name: String, val argument: String?, val repeatable: Boolean, val description: String?)
+class JpmCommandOption(val name: String, val argument: String?, val repeatable: Boolean, val description: String?,
+                       val shortName: String? = null) {
+    /** The option as help shows it: `-m, --module`, or `--module` without a short form. */
+    val label: String get() = if (shortName == null) name else "$shortName, $name"
+
+    /** Whether [word] is this option, by either form. */
+    fun named(word: String): Boolean = word == name || word == shortName
+}
 
 /** A check an extension adds to `jpm check`. */
 class JpmExtensionCheck(val id: String, val description: String?)

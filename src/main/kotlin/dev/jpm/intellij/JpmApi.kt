@@ -62,7 +62,7 @@ object JpmApi {
 
     private fun command(c: dev.jpm.api.model.Extension.Command) = JpmExtensionCommand(c.name(), c.description(), c.aliases().orEmpty(),
         c.arguments().orEmpty().map { JpmCommandArgument(it.name(), it.argument(), it.description(), it.repeatable(), it.required()) },
-        c.options().orEmpty().map { JpmCommandOption(it.name(), it.argument(), it.repeatable(), it.description()) },
+        c.options().orEmpty().map { JpmCommandOption(it.name(), it.argument(), it.repeatable(), it.description(), it.shortName()) },
         c.requires().orEmpty(), c.parallel())
 
     /**

@@ -52,7 +52,9 @@ up: open a folder with a `project.jsonc` and it is ready to code in, with nothin
   only, next to its dependencies. Double-click to run; output goes to the Run window, where the command can
   be rerun or stopped. Commands can also be saved as **jpm** run configurations, whose command completes the
   extensions' commands and aliases, their options, and workspace module names where an option or argument takes
-  a module (`jpm publish --module <module>`). Each module's dependencies expand
+  a module (`jpm publish --module <module>`). An option with a short form is shown as `-m, --module`; after a
+  single `-` the short forms are offered too, `-m <module>` completes like `--module <module>`, and an option
+  given once (by either form) is not offered again unless it may repeat. Each module's dependencies expand
   into the packages they bring in, as a tree (a package shown higher up is marked instead of expanded
   again), and **Why Is It Here?** runs `jpm why` on the selected one.
 - **Run configurations** for every `main` entry (`jpm start`, `jpm start <entry>`) and every script
@@ -99,7 +101,8 @@ and search for **jpm** on the Marketplace tab. Each release's zip can also be in
 
 ## Requirements
 
-jpm 0.23.0 or newer (for the jpm protocol, `jpm api`, and the extension manifests of jpm's ADR 0023), installed in `~/.jpm/bin` by the jpm install script or
+jpm 0.24.0 or newer (for the jpm protocol, `jpm api`, the extension manifests of jpm's ADR 0023, and the short
+options of its ADR 0025), installed in `~/.jpm/bin` by the jpm install script or
 on `PATH`. Without jpm, the plugin offers to install it.
 Another location can be set in **Settings | Build, Execution, Deployment | Build Tools | jpm**, which also
 turns automatic reload off.
