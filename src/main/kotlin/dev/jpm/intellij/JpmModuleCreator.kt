@@ -31,7 +31,7 @@ object JpmModuleCreator {
         }
         Files.createDirectories(dir)
         val error = ProgressManager.getInstance().runProcessWithProgressSynchronously<String?, RuntimeException>({
-            initIn(dir, name)
+            initIn(dir.parent ?: dir, name)
         }, "Creating jpm Project", true, project)
         if (error != null) {
             Messages.showErrorDialog(project, error.trim(), "jpm init Failed")
