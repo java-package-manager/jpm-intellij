@@ -48,7 +48,8 @@ up: open a folder with a `project.jsonc` and it is ready to code in, with nothin
 - **Automatic reload.** Changes to `project.jsonc` or `project.lock` (from the editor, `jpm add`, a `git
   pull`) reload the project, and IntelliJ indexes what changed. **Tools | Reload jpm Project** reloads by
   hand.
-- **A jpm tool window** on the right, like Gradle's and Maven's, with the commands that can actually run:
+- **A jpm tool window** on the right, shown for projects containing a `project.jsonc`, like Gradle's and Maven's,
+  with the commands that can actually run:
   build, clean, release builds and the dependency commands always; test when there are tests; start and
   dev (one per entry point) and native builds when there is a `main`; bundles always (flat jars for modules
   without a `main`, such as plugins); the commands of the extensions the project can run, as their manifests

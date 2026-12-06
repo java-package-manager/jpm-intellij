@@ -33,8 +33,7 @@ import javax.swing.tree.TreeSelectionModel
 
 class JpmToolWindowFactory : ToolWindowFactory, DumbAware {
     override suspend fun isApplicableAsync(project: Project): Boolean {
-        val dir = Jpm.baseDir(project) ?: return false
-        return JpmSync.get(project).roots().isNotEmpty() || Jpm.importableBuild(dir) != null
+        return Jpm.baseDir(project)?.let { JpmSync.get(project).roots().isNotEmpty() } ?: false
     }
 
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
