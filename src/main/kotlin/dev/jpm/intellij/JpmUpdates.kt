@@ -53,11 +53,15 @@ object JpmUpdates {
     /** Starts the check in the background the first time a project opens in this IDE session. */
     fun checkOnStartup(project: Project) {
         if (Jpm.executable() == null || !checked.compareAndSet(false, true)) return
+        log.debug("startup update check queued: project=${project.name}")
         ApplicationManager.getApplication().executeOnPooledThread {
+            log.debug("startup update check started: project=${project.name}")
             try {
                 check(project)
             } catch (e: Exception) {
                 log.info("Could not check jpm for updates", e)
+            } finally {
+                log.debug("startup update check finished: project=${project.name}")
             }
         }
     }
@@ -101,34 +105,42 @@ object JpmUpdates {
 
     /** Upgrades jpm and updates the global extensions that [found] names, in the background. */
     fun install(project: Project, found: Found) {
+        log.debug("update installation queued: project=${project.name} jpm=${found.jpm != null} extensions=${found.extensions.size}")
         object : Task.Backgroundable(project, "Updating jpm", true) {
             override fun run(indicator: ProgressIndicator) {
-                val group = NotificationGroupManager.getInstance().getNotificationGroup("jpm")
-                val done = ArrayList<String>()
-                if (found.jpm != null) {
-                    indicator.text = "Upgrading jpm to ${found.jpm.version}"
-                    val out = Jpm.run(home(), upgradeArgs(JpmSettings.get().state.canary, check = false), indicator)
-                    if (out.exitCode != 0) {
-                        group.createNotification("jpm upgrade failed", notificationText(out.stderr.ifBlank { out.stdout }),
-                            NotificationType.ERROR).notify(project)
-                        return
+                log.debug("update installation started: project=${project.name}")
+                try {
+                    val group = NotificationGroupManager.getInstance().getNotificationGroup("jpm")
+                    val done = ArrayList<String>()
+                    if (found.jpm != null) {
+                        indicator.text = "Upgrading jpm to ${found.jpm.version}"
+                        val out = Jpm.run(home(), upgradeArgs(JpmSettings.get().state.canary, check = false), indicator)
+                        if (out.exitCode != 0) {
+                            group.createNotification("jpm upgrade failed", notificationText(out.stderr.ifBlank { out.stdout }),
+                                NotificationType.ERROR).notify(project)
+                            return
+                        }
+                        JpmSchemaProvider.forget()
+                        JpmSchemaProvider.update()
+                        done.add("jpm ${found.jpm.version}")
                     }
-                    JpmSchemaProvider.forget()
-                    JpmSchemaProvider.update()
-                    done.add("jpm ${found.jpm.version}")
-                }
-                if (found.extensions.isNotEmpty()) {
-                    indicator.text = "Updating global jpm extensions"
-                    val out = Jpm.run(home(), listOf("update", "-g", "--color=never"), indicator)
-                    if (out.exitCode != 0) {
-                        group.createNotification("jpm update -g failed", notificationText(out.stderr.ifBlank { out.stdout }),
-                            NotificationType.ERROR).notify(project)
-                        return
+                    if (found.extensions.isNotEmpty()) {
+                        indicator.text = "Updating global jpm extensions"
+                        val out = Jpm.run(home(), listOf("update", "-g", "--color=never"), indicator)
+                        if (out.exitCode != 0) {
+                            group.createNotification("jpm update -g failed", notificationText(out.stderr.ifBlank { out.stdout }),
+                                NotificationType.ERROR).notify(project)
+                            return
+                        }
+                        found.extensions.forEach { done.add("${it.name} ${it.version}") }
                     }
-                    found.extensions.forEach { done.add("${it.name} ${it.version}") }
+                    group.createNotification("jpm updated", done.joinToString("<br>"), NotificationType.INFORMATION).notify(project)
+                } finally {
+                    log.debug("update installation process finished: project=${project.name}")
                 }
-                group.createNotification("jpm updated", done.joinToString("<br>"), NotificationType.INFORMATION).notify(project)
             }
+
+            override fun onFinished() { log.debug("update installation task finished: project=${project.name}") }
         }.queue()
     }
 }

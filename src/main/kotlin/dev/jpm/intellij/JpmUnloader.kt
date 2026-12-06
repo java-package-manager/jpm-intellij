@@ -8,6 +8,7 @@ import com.intellij.ide.plugins.IdeaPluginDescriptor
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationsManager
 import com.intellij.openapi.components.serviceIfCreated
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 
@@ -26,41 +27,56 @@ import com.intellij.openapi.project.ProjectManager
 class JpmUnloader : DynamicPluginListener {
     override fun beforePluginUnload(pluginDescriptor: IdeaPluginDescriptor, isUpdate: Boolean) {
         if (pluginDescriptor.pluginId.idString != PLUGIN_ID) return
+        log.info("beforePluginUnload: update=$isUpdate projects=${ProjectManager.getInstance().openProjects.size}")
         for (project in ProjectManager.getInstance().openProjects) release(project)
         release(null)
+        log.info("beforePluginUnload: cleanup complete; update=$isUpdate")
     }
 
     companion object {
         const val PLUGIN_ID = "dev.jpm"
+        private val log = logger<JpmUnloader>()
 
         fun release(project: Project?) {
+            val label = project?.let { it.name + "@" + it.locationHash } ?: "application"
+            log.debug("release begin: $label")
             if (project != null && !project.isDisposed) {
-                project.serviceIfCreated<JpmSync>()?.stop()
+                val sync = project.serviceIfCreated<JpmSync>()
+                log.debug("release $label: sync created=${sync != null} loading=${sync?.loading}")
+                sync?.stop()
                 closeRunTabs(project)
                 removeTemporaryConfigurations(project)
             }
+            var notifications = 0
             for (n in NotificationsManager.getNotificationsManager().getNotificationsOfType(Notification::class.java, project)) {
-                if (n.groupId == "jpm") n.expire()
+                if (n.groupId == "jpm") { n.expire(); notifications++ }
             }
+            log.debug("release complete: $label notificationsExpired=$notifications")
         }
 
         private fun closeRunTabs(project: Project) {
             val manager = RunContentManager.getInstance(project)
+            var count = 0
             for (descriptor in manager.allDescriptors.toList()) {
                 val handler = descriptor.processHandler as? JpmProcessHandler ?: continue
+                count++
+                log.debug("closing jpm run tab: project=${project.name} terminated=${handler.isProcessTerminated}")
                 if (!handler.isProcessTerminated) handler.destroyProcess()
                 for (executor in Executor.EXECUTOR_EXTENSION_NAME.extensionList) {
                     if (manager.removeRunContent(executor, descriptor)) break
                 }
             }
+            log.debug("closed jpm run tabs: project=${project.name} count=$count")
         }
 
         private fun removeTemporaryConfigurations(project: Project) {
             val runManager = RunManager.getInstance(project)
+            var count = 0
             for (settings in runManager.allSettings.toList()) {
-                if (settings.type is JpmConfigurationType && settings.isTemporary) runManager.removeConfiguration(settings)
+                if (settings.type is JpmConfigurationType && settings.isTemporary) { runManager.removeConfiguration(settings); count++ }
             }
             if (runManager.selectedConfiguration?.type is JpmConfigurationType) runManager.selectedConfiguration = null
+            log.debug("removed temporary jpm configurations: project=${project.name} count=$count")
         }
     }
 }

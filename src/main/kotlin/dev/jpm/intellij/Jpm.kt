@@ -5,6 +5,7 @@ import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.execution.process.ProcessOutput
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.util.SystemInfo
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -12,6 +13,7 @@ import java.nio.file.Path
 
 /** Finding and running the jpm executable. */
 object Jpm {
+    private val log = logger<Jpm>()
     const val MANIFEST = "project.jsonc"
     const val LOCKFILE = "project.lock"
 
@@ -44,8 +46,17 @@ object Jpm {
 
     /** Runs jpm and waits for it, cancellable through the indicator. */
     fun run(dir: Path, args: List<String>, indicator: ProgressIndicator?): ProcessOutput {
+        val started = System.nanoTime()
+        log.debug("jpm process starting: executable=${executable()?.fileName} operation=${args.firstOrNull()} directory=$dir cancellable=${indicator != null}")
         val handler = CapturingProcessHandler(commandLine(dir, args))
-        return if (indicator != null) handler.runProcessWithProgressIndicator(indicator) else handler.runProcess()
+        return try {
+            (if (indicator != null) handler.runProcessWithProgressIndicator(indicator) else handler.runProcess()).also {
+                log.debug("jpm process finished: operation=${args.firstOrNull()} exitCode=${it.exitCode} durationMs=${(System.nanoTime() - started) / 1_000_000}")
+            }
+        } catch (e: Throwable) {
+            log.info("jpm process failed: operation=${args.firstOrNull()} durationMs=${(System.nanoTime() - started) / 1_000_000}", e)
+            throw e
+        }
     }
 
     fun baseDir(project: Project): Path? = project.basePath?.let { Path.of(it) }

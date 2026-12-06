@@ -17,6 +17,7 @@ import com.intellij.json.psi.JsonElementGenerator
 import com.intellij.json.psi.JsonElementVisitor
 import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.patterns.PlatformPatterns
 import com.intellij.psi.PsiElementVisitor
@@ -29,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
  * the session, so completion and the inspection for newer versions never wait for the network.
  */
 object JpmVersions {
+    private val log = logger<JpmVersions>()
     class Known(val versions: List<String>, val latest: String?)
 
     private val known = ConcurrentHashMap<String, Known>()
@@ -38,20 +40,31 @@ object JpmVersions {
     /** Asks jpm about every Maven dependency of these projects that is not known yet, then highlights again. */
     fun refresh(project: Project, infos: List<JpmProjectInfo>) {
         if (Jpm.executable() == null) return
+        log.debug("version refresh queued: project=${project.name} projects=${infos.size}")
         ApplicationManager.getApplication().executeOnPooledThread {
+            log.debug("version refresh started: project=${project.name}")
             var changed = false
-            for (info in infos) {
-                val keys = info.modules.flatMap { it.dependencies.orEmpty() }.filter { it.kind == "maven" && !known.containsKey(it.key) }.map { it.key }.distinct()
-                if (keys.isEmpty()) continue
-                try {
-                    val found = JpmApi.versions(Path.of(info.projectDir), keys)
-                    known.putAll(found)
-                    changed = changed || found.isNotEmpty()
-                } catch (e: Exception) {
-                    continue
+            try {
+                for (info in infos) {
+                    val keys = info.modules.flatMap { it.dependencies.orEmpty() }
+                        .filter { it.kind == "maven" && !known.containsKey(it.key) }
+                        .map { it.key }
+                        .distinct()
+                    if (keys.isEmpty()) continue
+                    try {
+                        val found = JpmApi.versions(Path.of(info.projectDir), keys)
+                        known.putAll(found)
+                        changed = changed || found.isNotEmpty()
+                    } catch (e: Exception) {
+                        continue
+                    }
                 }
+                if (changed && !project.isDisposed) {
+                    ApplicationManager.getApplication().invokeLater({ DaemonCodeAnalyzer.getInstance(project).restart() }, project.disposed)
+                }
+            } finally {
+                log.debug("version refresh finished: project=${project.name} changed=$changed")
             }
-            if (changed && !project.isDisposed) ApplicationManager.getApplication().invokeLater({ DaemonCodeAnalyzer.getInstance(project).restart() }, project.disposed)
         }
     }
 
