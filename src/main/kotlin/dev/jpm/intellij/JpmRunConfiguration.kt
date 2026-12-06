@@ -186,10 +186,12 @@ class JpmCommandCompletion(private val project: Project, private val workingDire
             .maxByOrNull { Path.of(it.projectDir).nameCount }) ?: infos.firstOrNull() ?: return
         val runnables = JpmCommands.runnables(info.extensionList)
         val builtins = JpmTasks.forProject(info).flatMap { it.tasks }.map { it.args.first() }.distinct()
-        val descriptions = runnables.associate { it.name.substringAfterLast(' ') to it.description } +
-            runnables.flatMap { it.options }.associate { it.name to it.description }
+        val descriptions = runnables.associate { it.name.substringAfterLast(' ') to it.description }
+        val options = JpmCommands.optionsByWord(runnables, words)
         for (w in JpmCommands.complete(runnables, builtins, info.modules.map { it.name }, words, prefix)) {
-            result.addElement(LookupElementBuilder.create(w).withTypeText(descriptions[w].orEmpty(), true))
+            val o = options[w]
+            val element = LookupElementBuilder.create(w).withTypeText((o?.description ?: descriptions[w]).orEmpty(), true)
+            result.addElement(if (o == null) element else element.withPresentableText(o.label))
         }
         result.stopHere()
     }
