@@ -58,7 +58,8 @@ object JpmApi {
 
     fun extension(e: dev.jpm.api.model.Extension) = JpmExtensionInfo(e.id() ?: e.key().orEmpty(), e.key(), e.source(), e.version(), e.description(),
         e.commands().orEmpty().map(::command), e.after().orEmpty(),
-        e.checks().orEmpty().map { JpmExtensionCheck(it.id(), it.description()) })
+        e.checks().orEmpty().map { JpmExtensionCheck(it.id(), it.description()) },
+        e.settings()?.let { JpmExtensionSettings(it.file(), it.schema(), it.schemaIsUrl()) })
 
     private fun command(c: dev.jpm.api.model.Extension.Command) = JpmExtensionCommand(c.name(), c.description(), c.aliases().orEmpty(),
         c.arguments().orEmpty().map { JpmCommandArgument(it.name(), it.argument(), it.description(), it.repeatable(), it.required()) },

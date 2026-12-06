@@ -107,6 +107,7 @@ class JpmSync(private val project: Project) : Disposable {
                     }
                 }, com.intellij.openapi.application.ModalityState.nonModal())
                 infos = parsed
+                JpmSettingsSchemas.get(project).update(parsed)
                 previous = loaded.byRoot
                 error = loaded.failures.takeIf { it.isNotEmpty() }?.joinToString("\n")
                 if (loaded.failures.isNotEmpty()) {

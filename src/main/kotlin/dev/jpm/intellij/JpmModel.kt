@@ -16,11 +16,11 @@ class JpmProjectInfo {
 /**
  * An extension as its manifest (the `"extension"` block of its own project.jsonc) describes it: [id] such as
  * `java-package-manager/jpm-format`, [source] `project` or `global`, its commands, the built-in commands it runs
- * [after], and its checks.
+ * [after], its checks, and the [settings] file it reads.
  */
 class JpmExtensionInfo(val id: String, val key: String?, val source: String, val version: String?, val description: String?,
                        val commands: List<JpmExtensionCommand>, val after: List<String> = emptyList(),
-                       val checks: List<JpmExtensionCheck> = emptyList()) {
+                       val checks: List<JpmExtensionCheck> = emptyList(), val settings: JpmExtensionSettings? = null) {
     /** The last part of [id], which names the extension in `ext:<name>/...` and in the tool window. */
     val shortName: String get() = id.substringAfterLast('/')
 }
@@ -52,6 +52,13 @@ class JpmCommandOption(val name: String, val argument: String?, val repeatable: 
 
 /** A check an extension adds to `jpm check`. */
 class JpmExtensionCheck(val id: String, val description: String?)
+
+/**
+ * The settings file an extension reads, such as `jpm-format.jsonc`: [file] is a file name, looked for in the project's
+ * folder and its modules' folders; [schema] is that file's JSON Schema, the absolute path of a file in the extension's
+ * checkout or, when [schemaIsUrl], an https URL (jpm's ADR 0026, protocol 1.5).
+ */
+data class JpmExtensionSettings(val file: String, val schema: String, val schemaIsUrl: Boolean)
 
 class JpmModuleInfo {
     var name: String = ""

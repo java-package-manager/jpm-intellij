@@ -8,6 +8,7 @@
       <li>Opens jpm projects (<code>project.jsonc</code>) and sets them up: modules, source and test folders,
           dependencies with sources, and the JDK the project asks for, installed by jpm when missing.</li>
       <li>Completion, documentation and validation in <code>project.jsonc</code>, from the JSON Schema of the installed jpm.</li>
+      <li>Completion and validation in the settings files of the project's extensions (<code>jpm-format.jsonc</code>, <code>mc-publish.jsonc</code>, ...), from the schema each extension declares (jpm 0.26 and newer).</li>
       <li>Finds jpm projects in nested folders too, and loads each of them.</li>
       <li>Reloads by itself when <code>project.jsonc</code> or <code>project.lock</code> change.</li>
       <li>A jpm tool window with the project's tasks and scripts: build, test, start, dev, publish and more.</li>
@@ -63,6 +64,7 @@
 
     <extensions defaultExtensionNs="JavaScript.JsonSchema">
         <ProviderFactory implementation="dev.jpm.intellij.JpmSchemaProviderFactory"/>
+        <ProviderFactory implementation="dev.jpm.intellij.JpmSettingsSchemaProviderFactory"/>
     </extensions>
 
     <applicationListeners>
