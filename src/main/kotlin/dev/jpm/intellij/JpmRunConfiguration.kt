@@ -1,5 +1,9 @@
 package dev.jpm.intellij
 
+import com.intellij.codeInsight.completion.CompletionParameters
+import com.intellij.codeInsight.completion.CompletionResultSet
+import com.intellij.codeInsight.lookup.CharFilter
+import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.Executor
 import com.intellij.execution.ProgramRunnerUtil
@@ -24,8 +28,9 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.util.NotNullLazyValue
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.ui.RawCommandLineEditor
 import com.intellij.util.execution.ParametersListUtil
+import com.intellij.util.textCompletion.TextCompletionProvider
+import com.intellij.util.textCompletion.TextFieldWithCompletion
 import com.intellij.util.ui.FormBuilder
 import java.nio.file.Path
 import javax.swing.JComponent
@@ -133,7 +138,7 @@ class JpmRunConfiguration(project: Project, factory: ConfigurationFactory, name:
 }
 
 class JpmRunConfigurationEditor(project: Project) : SettingsEditor<JpmRunConfiguration>() {
-    private val arguments = RawCommandLineEditor()
+    private val arguments = TextFieldWithCompletion(project, JpmCommandCompletion(project) { workingDirectory.text }, "", true, true, false)
     private val workingDirectory = TextFieldWithBrowseButton().apply {
         addBrowseFolderListener(project, FileChooserDescriptorFactory.createSingleFolderDescriptor().withTitle("Working Directory"))
     }
@@ -155,6 +160,39 @@ class JpmRunConfigurationEditor(project: Project) : SettingsEditor<JpmRunConfigu
         .addLabeledComponent("Working directory:", workingDirectory)
         .addTooltip("Empty runs in the project folder")
         .panel
+}
+
+/**
+ * Completes the command of a jpm run configuration: command names, the commands and aliases of the extensions of
+ * the jpm project in the working directory (the first one when it is empty), their options, and workspace module
+ * names for options whose argument is a module.
+ */
+class JpmCommandCompletion(private val project: Project, private val workingDirectory: () -> String) : TextCompletionProvider {
+    override fun getAdvertisement(): String? = null
+
+    override fun getPrefix(text: String, offset: Int): String = text.substring(0, offset).substringAfterLast(' ')
+
+    override fun applyPrefixMatcher(result: CompletionResultSet, prefix: String): CompletionResultSet = result.withPrefixMatcher(prefix)
+
+    override fun acceptChar(c: Char): CharFilter.Result? =
+        if (c.isLetterOrDigit() || c == '-' || c == '_' || c == '.' || c == '=') CharFilter.Result.ADD_TO_PREFIX else null
+
+    override fun fillCompletionVariants(parameters: CompletionParameters, prefix: String, result: CompletionResultSet) {
+        val before = parameters.originalFile.text.substring(0, parameters.offset)
+        val words = ParametersListUtil.parse(before.substring(0, before.length - prefix.length))
+        val infos = JpmSync.get(project).infos.orEmpty()
+        val dir = workingDirectory().trim()
+        val info = (if (dir.isEmpty()) null else infos.filter { it.projectDir.isNotEmpty() && Path.of(dir).startsWith(Path.of(it.projectDir)) }
+            .maxByOrNull { Path.of(it.projectDir).nameCount }) ?: infos.firstOrNull() ?: return
+        val runnables = JpmCommands.runnables(info.extensionList)
+        val builtins = JpmTasks.forProject(info).flatMap { it.tasks }.map { it.args.first() }.distinct()
+        val descriptions = runnables.associate { it.name.substringAfterLast(' ') to it.description } +
+            runnables.flatMap { it.options }.associate { it.name to it.description }
+        for (w in JpmCommands.complete(runnables, builtins, info.modules.map { it.name }, words, prefix)) {
+            result.addElement(LookupElementBuilder.create(w).withTypeText(descriptions[w].orEmpty(), true))
+        }
+        result.stopHere()
+    }
 }
 
 /** The process of a jpm run configuration; its class tells [JpmUnloader] which Run tabs are jpm's. */

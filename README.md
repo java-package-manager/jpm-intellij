@@ -46,10 +46,13 @@ up: open a folder with a `project.jsonc` and it is ready to code in, with nothin
 - **A jpm tool window** on the right, like Gradle's and Maven's, with the commands that can actually run:
   build, clean, release builds and the dependency commands always; test when there are tests; start and
   dev (one per entry point) and native builds when there is a `main`; bundles always (flat jars for modules
-  without a `main`, such as plugins); the commands of the extensions the project can run (such as
-  `publish` from jpm-publish), as their manifests describe them; and your scripts. In a workspace each module also gets its own tasks, run in its folder so jpm acts on that module
+  without a `main`, such as plugins); the commands of the extensions the project can run, as their manifests
+  describe them, each under the last part of the extension's id (`maven-publish`, `mc-publish`), and under
+  **Aliases** the names several extensions share, such as `publish`, which runs all of them; and your scripts. In a workspace each module also gets its own tasks, run in its folder so jpm acts on that module
   only, next to its dependencies. Double-click to run; output goes to the Run window, where the command can
-  be rerun or stopped. Commands can also be saved as **jpm** run configurations. Each module's dependencies expand
+  be rerun or stopped. Commands can also be saved as **jpm** run configurations, whose command completes the
+  extensions' commands and aliases, their options, and workspace module names where an option or argument takes
+  a module (`jpm publish --module <module>`). Each module's dependencies expand
   into the packages they bring in, as a tree (a package shown higher up is marked instead of expanded
   again), and **Why Is It Here?** runs `jpm why` on the selected one.
 - **Run configurations** for every `main` entry (`jpm start`, `jpm start <entry>`) and every script
@@ -66,7 +69,8 @@ up: open a folder with a `project.jsonc` and it is ready to code in, with nothin
   [MIGRATION.md](https://github.com/java-package-manager/jpm/blob/main/MIGRATION.md).
 - **Format on save.** In a jpm project that declares
   [jpm-format](https://github.com/java-package-manager/jpm-format) in the `"extensions"` of its `project.jsonc`
-  (`jpm add github:java-package-manager/jpm-format`), saving a file formats it with `jpm format --stdin`, with
+  (`jpm add format`; jpm-format's id is `java-package-manager/jpm-format`, and it provides the `format` command),
+  saving a file formats it with `jpm format --stdin`, with
   the project's own formatter settings. jpm-format decides which files it formats; a file it does not format, or
   one that does not parse, is saved as it is. **Run jpm format on files when they are saved** in the jpm settings
   turns it off.
@@ -95,7 +99,7 @@ and search for **jpm** on the Marketplace tab. Each release's zip can also be in
 
 ## Requirements
 
-jpm 0.12.0 or newer (for the jpm protocol, `jpm api`), installed in `~/.jpm/bin` by the jpm install script or
+jpm 0.23.0 or newer (for the jpm protocol, `jpm api`, and the extension manifests of jpm's ADR 0023), installed in `~/.jpm/bin` by the jpm install script or
 on `PATH`. Without jpm, the plugin offers to install it.
 Another location can be set in **Settings | Build, Execution, Deployment | Build Tools | jpm**, which also
 turns automatic reload off.

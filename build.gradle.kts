@@ -21,7 +21,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.jpm:jpm-api:0.12.0")
+    implementation("dev.jpm:jpm-api:0.23.0")
     intellijPlatform {
         intellijIdea("2026.1.5.1")
         bundledPlugin("com.intellij.java")

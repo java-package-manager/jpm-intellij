@@ -30,10 +30,12 @@ class JpmUpdatesTest {
               Up to date jpm-publish 0.3.1
               newer outside ^0.3.0: 1.0.0. Run `jpm update -g --latest publish` to move to it.
                 Outdated jpm-lint 1.0.0 -> 1.2.0
+                Outdated java-package-manager/mc-publish 0.3.0 -> 0.4.0
             Run `jpm update -g` to install the updates.
         """.trimIndent().replace("ESC", "\u001B")
-        assertEquals(listOf(JpmUpdates.ExtensionUpdate("format", "0.5.0 (abc1234)", "0.6.0"),
-            JpmUpdates.ExtensionUpdate("lint", "1.0.0", "1.2.0")), JpmUpdates.parseExtensionCheck(out))
+        assertEquals(listOf(JpmUpdates.ExtensionUpdate("jpm-format", "0.5.0 (abc1234)", "0.6.0"),
+            JpmUpdates.ExtensionUpdate("jpm-lint", "1.0.0", "1.2.0"),
+            JpmUpdates.ExtensionUpdate("java-package-manager/mc-publish", "0.3.0", "0.4.0")), JpmUpdates.parseExtensionCheck(out))
         assertEquals(emptyList<JpmUpdates.ExtensionUpdate>(),
             JpmUpdates.parseExtensionCheck("No global extensions are installed. Install one with `jpm add -g <dependency>`."))
     }

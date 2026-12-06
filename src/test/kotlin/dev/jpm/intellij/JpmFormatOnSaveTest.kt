@@ -31,18 +31,27 @@ class JpmFormatOnSaveTest {
         assertNull(JpmFormatOnSave.rootFor(Path.of("/elsewhere/A.java"), roots))
     }
 
-    private fun project(dir: String, vararg extensions: Pair<String, String>) = JpmProjectInfo().apply {
+    private fun project(dir: String, vararg extensions: JpmExtensionInfo) = JpmProjectInfo().apply {
         projectDir = dir
-        extensionList = extensions.map { (name, source) -> JpmExtensionInfo(name, source, "1.0.0", null, emptyList()) }
+        extensionList = extensions.toList()
     }
+
+    private fun ext(id: String, source: String, vararg commands: String) =
+        JpmExtensionInfo(id, null, source, "1.0.0", null, commands.map { JpmExtensionCommand(it, null) })
 
     @Test
     fun aProjectThatDeclaresJpmFormatUsesIt() {
-        val infos = listOf(project("/w", "format" to "project"), project("/w/tools", "format" to "global"),
-            project("/other", "publish" to "project"))
+        val format = JpmFormatOnSave.FORMAT_ID
+        val infos = listOf(project("/w", ext(format, "project", "format", "format check")),
+            project("/w/tools", ext(format, "global", "format")),
+            project("/other", ext("java-package-manager/maven-publish", "project", "maven-publish")),
+            project("/fork", ext("someone/jpm-format", "project", "format")),
+            project("/renamed", ext(format, "project")))
         assertTrue(JpmFormatOnSave.declaresJpmFormat(Path.of("/w/core/src/A.java"), infos))
         assertFalse(JpmFormatOnSave.declaresJpmFormat(Path.of("/w/tools/src/A.java"), infos))
         assertFalse(JpmFormatOnSave.declaresJpmFormat(Path.of("/other/src/A.java"), infos))
+        assertTrue(JpmFormatOnSave.declaresJpmFormat(Path.of("/fork/src/A.java"), infos))
+        assertTrue(JpmFormatOnSave.declaresJpmFormat(Path.of("/renamed/src/A.java"), infos))
         assertFalse(JpmFormatOnSave.declaresJpmFormat(Path.of("/elsewhere/A.java"), infos))
     }
 }

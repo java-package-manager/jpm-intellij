@@ -56,8 +56,14 @@ object JpmApi {
         info(project, classpaths, client.jpmVersion()).apply { extensionList = extensions.map(::extension) }
     }
 
-    fun extension(e: dev.jpm.api.model.Extension) = JpmExtensionInfo(e.name(), e.source(), e.version(), e.description(),
-        e.commands().map { JpmExtensionCommand(it.name(), it.description()) })
+    fun extension(e: dev.jpm.api.model.Extension) = JpmExtensionInfo(e.id(), e.key(), e.source(), e.version(), e.description(),
+        e.commands().orEmpty().map(::command), e.after().orEmpty(),
+        e.checks().orEmpty().map { JpmExtensionCheck(it.id(), it.description()) })
+
+    private fun command(c: dev.jpm.api.model.Extension.Command) = JpmExtensionCommand(c.name(), c.description(), c.aliases().orEmpty(),
+        c.arguments().orEmpty().map { JpmCommandArgument(it.name(), it.argument(), it.description(), it.repeatable(), it.required()) },
+        c.options().orEmpty().map { JpmCommandOption(it.name(), it.argument(), it.repeatable(), it.description()) },
+        c.requires().orEmpty(), c.parallel())
 
     /**
      * The versions of these Maven dependencies, oldest first, and the newest release of each, from jpm's
