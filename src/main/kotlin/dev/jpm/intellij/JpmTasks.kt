@@ -10,7 +10,8 @@ data class JpmTaskGroup(val name: String, val tasks: List<JpmTask>)
 /**
  * The commands that can actually run for a project or module: no test task without tests, no start, dev
  * or native build without a main (a bundle without one is a flat jar, as plugins need), and the commands of
- * the extensions the project can run, as their manifests describe them (jpm's extensions/list).
+ * the extensions the project can run, as their manifests describe them (jpm's extensions/list): first the aliases
+ * that several extensions may share (`publish`), then each extension's own commands under the last part of its id.
  */
 object JpmTasks {
     /** The tasks of a whole jpm project (in a workspace: of every module, run from its root). */
@@ -39,9 +40,12 @@ object JpmTasks {
             JpmTask("update --check", listOf("update", "--check"), "show newer versions, changing nothing", dir),
         )))
 
+        val runnables = JpmCommands.runnables(info.extensionList)
+        val aliases = runnables.filter { it.alias }
+        if (aliases.isNotEmpty()) groups.add(JpmTaskGroup("Aliases", aliases.map { JpmTask(it.name, it.words, it.description, dir) }))
         for (e in info.extensionList) {
             val tasks = e.commands.map { c -> JpmTask(c.name, c.name.split(" ").filter { it.isNotEmpty() }, c.description, dir) }
-            if (tasks.isNotEmpty()) groups.add(JpmTaskGroup("jpm-${e.name}" + if (e.source == "global") " (global)" else "", tasks))
+            if (tasks.isNotEmpty()) groups.add(JpmTaskGroup(e.shortName + if (e.source == "global") " (global)" else "", tasks))
         }
 
         val scripts = if (info.workspace) info.scripts.orEmpty() else (info.scripts.orEmpty() + info.modules.flatMap { it.scripts.orEmpty() }).distinct()

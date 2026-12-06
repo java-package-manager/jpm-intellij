@@ -13,12 +13,37 @@ class JpmProjectInfo {
     var extensionList: List<JpmExtensionInfo> = emptyList()
 }
 
-/** An extension and the commands its manifest describes. */
-class JpmExtensionInfo(val name: String, val source: String, val version: String?, val description: String?,
-                       val commands: List<JpmExtensionCommand>)
+/**
+ * An extension as its manifest (the `"extension"` block of its own project.jsonc) describes it: [id] such as
+ * `java-package-manager/jpm-format`, [source] `project` or `global`, its commands, the built-in commands it runs
+ * [after], and its checks.
+ */
+class JpmExtensionInfo(val id: String, val key: String?, val source: String, val version: String?, val description: String?,
+                       val commands: List<JpmExtensionCommand>, val after: List<String> = emptyList(),
+                       val checks: List<JpmExtensionCheck> = emptyList()) {
+    /** The last part of [id], which names the extension in `ext:<name>/...` and in the tool window. */
+    val shortName: String get() = id.substringAfterLast('/')
+}
 
-/** A command of an extension: [name] is what follows `jpm`, such as `publish` or `format check`. */
-class JpmExtensionCommand(val name: String, val description: String?)
+/**
+ * A command of an extension: [name] is what follows `jpm`, such as `mc-publish` or `format check`; [aliases] are
+ * shared names that other extensions may take too, such as `publish`.
+ */
+class JpmExtensionCommand(val name: String, val description: String?, val aliases: List<String> = emptyList(),
+                          val arguments: List<JpmCommandArgument> = emptyList(), val options: List<JpmCommandOption> = emptyList(),
+                          val requires: List<String> = emptyList(), val parallel: Boolean = false)
+
+/** An argument of a command, given without a flag; [argument] is the kind of value, as for [JpmCommandOption]. */
+class JpmCommandArgument(val name: String, val argument: String?, val description: String?, val repeatable: Boolean, val required: Boolean)
+
+/**
+ * An option of a command, such as `--module`; [argument] is the kind of value it takes (`module`, `file`, `dir` or
+ * any other word), or null for a flag.
+ */
+class JpmCommandOption(val name: String, val argument: String?, val repeatable: Boolean, val description: String?)
+
+/** A check an extension adds to `jpm check`. */
+class JpmExtensionCheck(val id: String, val description: String?)
 
 class JpmModuleInfo {
     var name: String = ""

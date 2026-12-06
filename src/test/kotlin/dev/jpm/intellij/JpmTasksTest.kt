@@ -57,12 +57,22 @@ class JpmTasksTest {
     fun extensionsBringTheCommandsTheirManifestsDescribe() {
         val info = project(false, module("lib", "/p"))
         info.extensionList = listOf(
-            JpmExtensionInfo("publish", "project", "0.3.0", "Publish", listOf(JpmExtensionCommand("publish", "to a Maven repository"))),
-            JpmExtensionInfo("format", "global", "0.2.0", null, listOf(JpmExtensionCommand("format", null), JpmExtensionCommand("format rules", "list them"))))
-        val groups = JpmTasks.forProject(info).filter { it.name.startsWith("jpm-") }
-        assertEquals(listOf("jpm-publish", "jpm-format (global)"), groups.map { it.name })
-        assertEquals("to a Maven repository", groups[0].tasks.single().hint)
-        assertEquals(listOf("format", "rules"), groups[1].tasks.single { it.label == "format rules" }.args)
+            JpmExtensionInfo("java-package-manager/maven-publish", "github:java-package-manager/maven-publish", "project", "0.3.0", "Publish",
+                listOf(JpmExtensionCommand("maven-publish", "to a Maven repository", aliases = listOf("publish")))),
+            JpmExtensionInfo("java-package-manager/mc-publish", "github:java-package-manager/mc-publish", "project", "0.4.0", null,
+                listOf(JpmExtensionCommand("mc-publish", "to Modrinth", aliases = listOf("publish")))),
+            JpmExtensionInfo("java-package-manager/jpm-format", "github:java-package-manager/jpm-format", "global", "0.2.0", null,
+                listOf(JpmExtensionCommand("format", null), JpmExtensionCommand("format check", "check them"))),
+            JpmExtensionInfo("someone/checks-only", "github:someone/checks-only", "project", "1.0.0", null, emptyList(),
+                checks = listOf(JpmExtensionCheck("pom", null))))
+        val groups = JpmTasks.forProject(info).dropWhile { it.name != "Aliases" }.takeWhile { it.name != "Scripts" }
+        assertEquals(listOf("Aliases", "maven-publish", "mc-publish", "jpm-format (global)"), groups.map { it.name })
+        val publish = groups[0].tasks.single()
+        assertEquals("publish", publish.label)
+        assertEquals(listOf("publish"), publish.args)
+        assertEquals("runs maven-publish, mc-publish", publish.hint)
+        assertEquals("to a Maven repository", groups[1].tasks.single().hint)
+        assertEquals(listOf("format", "check"), groups[3].tasks.single { it.label == "format check" }.args)
         assertTrue(groups.flatMap { it.tasks }.all { it.dir == Path.of("/p") })
     }
 

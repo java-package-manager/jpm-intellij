@@ -84,18 +84,23 @@ class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatin
         @Volatile
         private var warned = false
 
-        private const val EXTENSION = "format"
+        /** jpm-format's id, and the command it runs files through. */
+        const val FORMAT_ID = "java-package-manager/jpm-format"
+        const val FORMAT_COMMAND = "format"
 
         /** The innermost jpm project folder among [roots] that holds [file], or null when none does. */
         fun rootFor(file: Path, roots: List<Path>): Path? =
             roots.filter { file.startsWith(it) }.maxByOrNull { it.nameCount }
 
-        /** Whether the innermost loaded project that holds [file] declares jpm-format in its `"extensions"`. */
+        /**
+         * Whether the innermost loaded project that holds [file] declares jpm-format in its `"extensions"`: an
+         * extension of the project with jpm-format's id or the `format` command.
+         */
         fun declaresJpmFormat(file: Path, infos: List<JpmProjectInfo>): Boolean =
             infos.filter { it.projectDir.isNotEmpty() && file.startsWith(Path.of(it.projectDir)) }
                 .maxByOrNull { Path.of(it.projectDir).nameCount }
                 ?.extensionList.orEmpty()
-                .any { it.name == EXTENSION && it.source == "project" }
+                .any { e -> e.source == "project" && (e.id == FORMAT_ID || e.commands.any { it.name == FORMAT_COMMAND }) }
 
         fun edit(old: String, new: String): Edit {
             var prefix = 0

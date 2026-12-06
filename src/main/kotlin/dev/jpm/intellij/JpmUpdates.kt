@@ -23,6 +23,7 @@ object JpmUpdates {
 
     data class JpmUpdate(val version: String, val current: String)
 
+    /** A global extension with a newer release: [name] as jpm prints it, its folder among the global extensions. */
     data class ExtensionUpdate(val name: String, val current: String, val version: String)
 
     data class Found(val jpm: JpmUpdate?, val extensions: List<ExtensionUpdate>) {
@@ -31,7 +32,7 @@ object JpmUpdates {
 
     private val ansi = Regex("\u001B\\[[0-9;]*m")
     private val newerJpm = Regex("""jpm (\S+) is (?:available|the newest prerelease or release) \(you have ([^)\s]+)\)""")
-    private val outdated = Regex("""^\s*Outdated jpm-(\S+) (.+?) -> (\S+)\s*$""")
+    private val outdated = Regex("""^\s*Outdated (\S+) (.+?) -> (\S+)\s*$""")
 
     /** The newer jpm that the output of `jpm upgrade --check` names, or null when it names none. */
     fun parseUpgradeCheck(output: String): JpmUpdate? =
@@ -84,7 +85,7 @@ object JpmUpdates {
 
     fun describe(found: Found): String = buildList {
         found.jpm?.let { add("jpm ${it.version} (you have ${it.current})") }
-        found.extensions.forEach { add("jpm-${it.name} ${it.version} (you have ${it.current})") }
+        found.extensions.forEach { add("${it.name} ${it.version} (you have ${it.current})") }
     }.joinToString("<br>")
 
     private fun offer(project: Project, found: Found) {
@@ -124,7 +125,7 @@ object JpmUpdates {
                             NotificationType.ERROR).notify(project)
                         return
                     }
-                    found.extensions.forEach { done.add("jpm-${it.name} ${it.version}") }
+                    found.extensions.forEach { done.add("${it.name} ${it.version}") }
                 }
                 group.createNotification("jpm updated", done.joinToString("<br>"), NotificationType.INFORMATION).notify(project)
             }
