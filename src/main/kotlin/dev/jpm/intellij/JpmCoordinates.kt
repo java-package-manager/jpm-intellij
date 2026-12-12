@@ -8,31 +8,49 @@ import com.intellij.codeInsight.completion.CompletionType
 import com.intellij.codeInsight.completion.PrioritizedLookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.json.psi.JsonStringLiteral
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.progress.util.ProgressIndicatorUtils
 import com.intellij.patterns.PlatformPatterns
 import com.intellij.util.ProcessingContext
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Maven coordinates for completion, from jpm's `dependencies/search`, kept per query for the session so that
- * typing on does not ask again.
+ * typing on does not ask again. jpm may search Maven Central, so the search runs on a pooled thread and
+ * completion only waits for it while it is not cancelled: completion holds a read action, and a typed key
+ * cannot be written until it lets go.
  */
 object JpmCoordinates {
     class Hit(val key: String, val latest: String?)
 
     const val LIMIT = 30
 
-    private val cache = ConcurrentHashMap<String, List<Hit>>()
+    private val cache = ConcurrentHashMap<String, CompletableFuture<List<Hit>>>()
 
     /** How a query is answered; tests replace it, the plugin asks jpm. */
     @Volatile
     var search: (Path, String) -> List<Hit> = { dir, query -> if (Jpm.executable() == null) emptyList() else JpmApi.search(dir, query, LIMIT) }
 
-    /** The packages for a query, asked once per query. A query needs at least two characters. */
+    /**
+     * The packages for a query, asked once per query. A query needs at least two characters. Throws
+     * ProcessCanceledException when the caller is cancelled first; the search goes on and a later call gets its answer.
+     */
     fun find(dir: Path, query: String): List<Hit> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
-        return cache.getOrPut(q) { search(dir, q) }
+        val future = cache.computeIfAbsent(q) { key ->
+            CompletableFuture.supplyAsync({
+                try {
+                    search(dir, key)
+                } catch (e: Exception) {
+                    cache.remove(key)
+                    emptyList()
+                }
+            }, ApplicationManager.getApplication()::executeOnPooledThread)
+        }
+        return ProgressIndicatorUtils.awaitWithCheckCanceled(future)
     }
 
     fun clear() = cache.clear()

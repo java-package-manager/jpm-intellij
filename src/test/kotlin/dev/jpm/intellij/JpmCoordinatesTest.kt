@@ -1,6 +1,12 @@
 package dev.jpm.intellij
 
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.util.ProgressIndicatorBase
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class JpmCoordinatesTest : BasePlatformTestCase() {
     private val asked = ArrayList<String>()
@@ -43,5 +49,38 @@ class JpmCoordinatesTest : BasePlatformTestCase() {
         myFixture.configureByText(Jpm.MANIFEST, "{ \"runtime\": { \"workspace:co<caret>\": \"*\" } }")
         myFixture.completeBasic()
         assertEquals(emptyList<String>(), asked)
+    }
+
+    fun testASlowSearchDoesNotHoldUpACancelledCaller() {
+        val release = CountDownLatch(1)
+        JpmCoordinates.search = answering(listOf("org.example:slow")) { release.await(10, TimeUnit.SECONDS) }
+        try {
+            findCancelled("org.example:sl")
+            fail("a cancelled caller should not wait for the search")
+        } catch (e: ProcessCanceledException) {
+            release.countDown()
+        }
+        assertEquals(listOf("org.example:slow"), JpmCoordinates.find(Path.of("."), "org.example:sl").map { it.key })
+        assertEquals(listOf("org.example:sl"), asked)
+    }
+
+    fun testAFailedSearchIsAskedAgain() {
+        var offline = true
+        JpmCoordinates.search = answering(listOf("org.example:x")) { if (offline) throw IllegalStateException("offline") }
+        assertEquals(emptyList<JpmCoordinates.Hit>(), JpmCoordinates.find(Path.of("."), "org.ex"))
+        offline = false
+        assertEquals(listOf("org.example:x"), JpmCoordinates.find(Path.of("."), "org.ex").map { it.key })
+        assertEquals(listOf("org.ex", "org.ex"), asked)
+    }
+
+    private fun answering(keys: List<String>, before: () -> Unit): (Path, String) -> List<JpmCoordinates.Hit> = { _, q ->
+        asked.add(q)
+        before()
+        keys.map { JpmCoordinates.Hit(it, null) }
+    }
+
+    private fun findCancelled(query: String) {
+        val indicator = ProgressIndicatorBase().apply { cancel() }
+        ProgressManager.getInstance().runProcess({ JpmCoordinates.find(Path.of("."), query) }, indicator)
     }
 }
