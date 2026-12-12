@@ -29,6 +29,9 @@ class JpmSettingsState : BaseState() {
     /** Run `jpm format` on files when they are saved, in projects that declare jpm-format. */
     var formatOnSave by property(true)
 
+    /** Run jpm-format's language server (`jpm format lsp`) in projects that declare jpm-format. */
+    var languageServer by property(true)
+
     /** Install jpm upgrades and global extension updates found when the IDE starts, instead of offering them. */
     var autoUpdate by property(false)
 
@@ -66,6 +69,11 @@ class JpmConfigurable : BoundConfigurable("jpm") {
                     .bindSelected({ state.formatOnSave }, { state.formatOnSave = it })
                     .comment("In projects that declare jpm-format in their \"extensions\"")
             }
+            row {
+                checkBox("Show jpm format's findings as you type")
+                    .bindSelected({ state.languageServer }, { state.languageServer = it })
+                    .comment("Runs jpm format lsp in projects that declare jpm-format, for every file type it formats")
+            }
             group("Updates") {
                 row {
                     checkBox("Install jpm upgrades and global extension updates by themselves")
@@ -83,7 +91,11 @@ class JpmConfigurable : BoundConfigurable("jpm") {
 
     override fun apply() {
         val before = JpmSettings.get().state.jpmPath
+        val server = JpmSettings.get().state.languageServer
         super.apply()
+        if (JpmSettings.get().state.jpmPath != before || JpmSettings.get().state.languageServer != server) {
+            JpmFormatLspProvider.restartAll()
+        }
         if (JpmSettings.get().state.jpmPath != before) {
             JpmSchemaProvider.forget()
             com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread { JpmSchemaProvider.update() }
