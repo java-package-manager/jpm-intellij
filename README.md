@@ -1,6 +1,6 @@
 # jpm for IntelliJ IDEA
 
-Adds support for [jpm](https://github.com/java-package-manager/jpm) projects in IntelliJ IDEA: project setup and reloads, `project.jsonc` completion and validation, dependency and task views, run configurations, and project migration from Maven or Gradle. It can also format files on save when the project uses jpm-format.
+Adds support for [jpm](https://github.com/java-package-manager/jpm) projects in IntelliJ IDEA: project setup and reloads, `project.jsonc` completion and validation, dependency and task views, run configurations, and project migration from Maven or Gradle. It can also format files on save when the project uses jpm-format, and runs jpm-format's language server there, so its findings in Java and every other file type it formats show up as you type, with their fixes as quick fixes.
 
 Requires IntelliJ IDEA 2026.1 or newer and jpm 0.24.0 or newer. The plugin can offer to install jpm if it is missing.
 
