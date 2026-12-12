@@ -14,6 +14,8 @@ https://github.com/java-package-manager/jpm-intellij/releases/latest/download/up
 
 IntelliJ will check this repository for plugin updates. To install a release ZIP manually, choose **Settings | Plugins | ⚙ | Install Plugin from Disk** and select the ZIP from [GitHub Releases](https://github.com/java-package-manager/jpm-intellij/releases).
 
-## Reporting errors
+## Reporting errors and usage statistics
 
-When the plugin fails, IntelliJ shows the error in its error dialog (the red icon in the status bar). **Report to jpm** there sends the error, your description, and the plugin, IDE, OS and Java versions to jpm's [FastStats](https://faststats.dev) project, then offers to open a prefilled GitHub issue. Nothing is sent unless you click it: the plugin collects no other data.
+When the plugin fails, IntelliJ shows the error in its error dialog (the red icon in the status bar). **Report to jpm** there sends the error, your description, and the plugin, IDE, OS and Java versions to jpm's [FastStats](https://faststats.dev) project, then offers to open a prefilled GitHub issue. Errors are only sent when you click it.
+
+The plugin also sends anonymous usage statistics to FastStats every 30 minutes: the plugin, IDE, Java and OS versions and the number of CPU cores, with a random installation ID, and nothing about your projects. Turn them off in **Settings | Build, Execution, Deployment | Build Tools | jpm | Privacy**.

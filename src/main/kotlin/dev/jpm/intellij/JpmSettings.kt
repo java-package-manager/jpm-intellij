@@ -37,6 +37,9 @@ class JpmSettingsState : BaseState() {
 
     /** Take jpm's prereleases too (`jpm upgrade --canary`). */
     var canary by property(false)
+
+    /** Send anonymous usage statistics to the plugin's FastStats project ([JpmAnalytics]). */
+    var analytics by property(true)
 }
 
 @State(name = "JpmSettings", storages = [Storage("jpm.xml")])
@@ -86,6 +89,13 @@ class JpmConfigurable : BoundConfigurable("jpm") {
                         .comment("Canary takes jpm's prereleases too, like jpm upgrade --canary")
                 }
             }
+            group("Privacy") {
+                row {
+                    checkBox("Send anonymous usage statistics")
+                        .bindSelected({ state.analytics }, { state.analytics = it })
+                        .comment("The plugin, IDE, Java and OS versions and the number of CPU cores, to FastStats; nothing about your projects")
+                }
+            }
         }
     }
 
@@ -93,6 +103,7 @@ class JpmConfigurable : BoundConfigurable("jpm") {
         val before = JpmSettings.get().state.jpmPath
         val server = JpmSettings.get().state.languageServer
         super.apply()
+        JpmAnalytics.get().update()
         if (JpmSettings.get().state.jpmPath != before || JpmSettings.get().state.languageServer != server) {
             JpmFormatLspProvider.restartAll()
         }

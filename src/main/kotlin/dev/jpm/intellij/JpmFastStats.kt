@@ -1,22 +1,30 @@
 package dev.jpm.intellij
 
+import com.intellij.ide.plugins.cl.PluginAwareClassLoader
 import com.intellij.ide.util.PropertiesComponent
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationInfo
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.util.concurrency.AppExecutorUtil
 import dev.faststats.Attributes
 import dev.faststats.Config
 import dev.faststats.ErrorTracker
+import dev.faststats.Metrics
 import dev.faststats.SimpleContext
 import dev.faststats.internal.Logger
 import dev.faststats.internal.PlatformLoggerFactory
 import java.util.UUID
 
 /**
- * Sends error reports to the plugin's FastStats project (https://faststats.dev/project/jpm-intellij).
+ * The plugin's FastStats project (https://faststats.dev/project/jpm-intellij): error reports the user sends
+ * from the IDE's error dialog, and anonymous usage statistics unless they are turned off in the settings.
  *
- * Only the IDE's error dialog calls this, when the user chooses to report an error: nothing is collected
- * or sent otherwise. Each report builds a FastStats context, records the errors and shuts the context down,
- * which sends them at once; no thread or uncaught exception handler stays behind.
+ * Both send FastStats' built-in data only: the plugin version, the IDE (`server_type`) and its version
+ * (`platform_version`), and the SDK's Java, OS and core count. Each error report builds a context and shuts
+ * it down, which sends it at once; [JpmAnalytics] keeps one context for the statistics while they are on.
  */
 object JpmFastStats {
     const val TOKEN = "6e985337d3514c5ab1086be57df86f14"
@@ -25,23 +33,14 @@ object JpmFastStats {
 
     class Report(val error: Throwable, val description: String?)
 
+    fun pluginVersion(): String? = (JpmFastStats::class.java.classLoader as? PluginAwareClassLoader)?.pluginDescriptor?.version
+
     fun send(reports: List<Report>, pluginVersion: String?) {
         if (reports.isEmpty()) return
         val tracker = ErrorTracker.contextUnaware()
-        val context = SimpleContext.Builder("intellij")
-            .loggerFactory(PlatformLoggerFactory(::print))
-            .config(ReportConfig(installationId()))
-            .projectName("jpm-intellij")
-            .token(TOKEN)
+        val context = builder(pluginVersion, metrics = false)
             .scheduler { _, _, _, _ -> Runnable {} }
-            .defaultMetrics { _, data ->
-                val app = ApplicationInfo.getInstance()
-                data.addProperty("plugin_version", pluginVersion ?: "unknown")
-                data.addProperty("ide", app.fullApplicationName)
-                data.addProperty("ide_build", app.build.asString())
-            }
             .errorTrackerService(tracker)
-            .onReady { (it as SimpleContext).startSubmission() }
             .build()
         context.ready()
         try {
@@ -53,6 +52,20 @@ object JpmFastStats {
             context.shutdown()
         }
     }
+
+    fun builder(pluginVersion: String?, metrics: Boolean): SimpleContext.Builder = SimpleContext.Builder("intellij")
+        .loggerFactory(PlatformLoggerFactory(::print))
+        .config(FastStatsConfig(installationId(), metrics))
+        .projectName("jpm-intellij")
+        .token(TOKEN)
+        .clientApplication(true)
+        .defaultMetrics { _, data ->
+            val app = ApplicationInfo.getInstance()
+            data.addProperty("plugin_version", pluginVersion ?: "unknown")
+            data.addProperty("server_type", app.versionName)
+            data.addProperty("platform_version", app.fullVersion)
+        }
+        .onReady { (it as SimpleContext).startSubmission() }
 
     private fun installationId(): UUID {
         val properties = PropertiesComponent.getInstance()
@@ -67,12 +80,56 @@ object JpmFastStats {
         }
     }
 
-    private class ReportConfig(private val id: UUID) : Config {
+    private class FastStatsConfig(private val id: UUID, private val metrics: Boolean) : Config {
         override fun serverId() = id
         override fun enabled() = true
-        override fun submitMetrics() = false
+        override fun submitMetrics() = metrics
         override fun errorTracking() = true
         override fun additionalMetrics() = false
         override fun debug() = false
+    }
+}
+
+/**
+ * Sends anonymous usage statistics while the "Send anonymous usage statistics" setting is on (the default).
+ * The SDK sends them about 30 seconds after the start and every 30 minutes after that, on the IDE's own
+ * scheduler. Turning the setting off or unloading the plugin stops them at once, without sending more.
+ */
+@Service(Service.Level.APP)
+class JpmAnalytics : Disposable {
+    private var context: SimpleContext? = null
+
+    @Synchronized
+    fun update() {
+        val wanted = JpmSettings.get().state.analytics && allowed()
+        val running = context
+        if (wanted && running == null) {
+            context = JpmFastStats.builder(JpmFastStats.pluginVersion(), metrics = true)
+                .scheduler { task, initialDelay, period, unit ->
+                    val future = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay(task, initialDelay, period, unit)
+                    Runnable { future.cancel(false) }
+                }
+                .metrics(Metrics.Factory::create)
+                .build()
+                .also { it.ready() }
+        } else if (!wanted && running != null) {
+            running.stopSubmission()
+            context = null
+        }
+    }
+
+    val isRunning: Boolean
+        @Synchronized get() = context != null
+
+    @Synchronized
+    override fun dispose() {
+        context?.stopSubmission()
+        context = null
+    }
+
+    private fun allowed() = !ApplicationManager.getApplication().isUnitTestMode || System.getProperty("faststats.metrics-server") != null
+
+    companion object {
+        fun get(): JpmAnalytics = service()
     }
 }

@@ -1,4 +1,4 @@
-# 0004. Error reports go to FastStats, only when the user sends them
+# 0004. Error reports and usage statistics go to FastStats
 
 Status: accepted
 
@@ -7,12 +7,20 @@ Status: accepted
 - The IDE's error dialog has a **Report to jpm** button (`JpmErrorReporter`). It sends the errors, the
   user's description and the plugin, IDE, OS and Java versions to the plugin's FastStats project
   (https://faststats.dev/project/jpm-intellij), then offers a prefilled GitHub issue.
-- Nothing is sent without that click: no automatic error tracking and no usage metrics. Reporting data
-  needs the user's consent, and the click is it. An installation id (a random UUID kept in the IDE's
-  properties) tells apart how many installations hit an error; it identifies nothing else.
+- Errors are only sent on that click: there is no automatic error tracking, since a stack trace can
+  carry paths and names from the user's projects.
+- Usage statistics are on by default and can be turned off in the settings (`JpmAnalytics`). They are
+  FastStats' built-in data and nothing else, under the names FastStats' Minecraft platforms use so the
+  dashboards read them: `plugin_version`; `server_type`, the IDE (as Fabric's client says "Fabric Client");
+  `platform_version`, the IDE's version; `client` is true; and the SDK's Java, OS and core count. The
+  Minecraft-only `game_version`, `online_mode` and `player_count` have no counterpart and are left out.
+- An installation id (a random UUID kept in the IDE's properties) tells apart installations; it
+  identifies nothing else.
 - `JpmFastStats` builds a FastStats context for each report and shuts it down right away, which sends
-  the report at once. Its scheduler never runs, so no thread, timer or uncaught exception handler of
-  the plugin outlives the report, and the plugin can still unload without a restart.
+  the report at once; its scheduler never runs. The statistics' context runs on the IDE's scheduler,
+  and turning them off or unloading the plugin stops it without sending more. So no thread, timer or
+  uncaught exception handler of the plugin outlives either, and the plugin can still unload without a
+  restart.
 - The FastStats token is in the source, as in FastStats' own examples: every plugin build carries it,
   so keeping it out of the repository would hide nothing.
 
