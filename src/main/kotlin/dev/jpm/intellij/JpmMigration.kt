@@ -41,6 +41,7 @@ object JpmMigration {
     fun start(project: Project) {
         val dir = Jpm.baseDir(project) ?: return
         val build = Jpm.importableBuild(dir) ?: return
+        JpmUsage.count("migration")
         object : Task.Modal(project, "Reading $build", true) {
             var preview: JpmMigrationPlan.Preview? = null
             var error: String? = null

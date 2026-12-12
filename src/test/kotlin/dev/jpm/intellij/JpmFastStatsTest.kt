@@ -12,7 +12,7 @@ class JpmFastStatsTest : BasePlatformTestCase() {
     private val requests = CopyOnWriteArrayList<Request>()
     private lateinit var server: HttpServer
     private var analytics = true
-    private val jpm = JpmMachine.run
+    private val jpm = JpmMachine.read
 
     override fun setUp() {
         super.setUp()
@@ -29,13 +29,11 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         System.setProperty("faststats.metrics-server", url)
         System.setProperty("faststats.initial-delay", "0")
         analytics = JpmSettings.get().state.analytics
-        JpmMachine.run = { args ->
-            when (args) {
-                listOf("--version") -> "jpm 0.29.2\n"
-                listOf("jvm", "list") -> JVM_LIST
-                else -> null
-            }
+        JpmMachine.read = {
+            JpmMachine.Info("0.29.2", listOf("jpm-format", "maven-publish"), JpmMachine.jdks(JVM_LIST))
         }
+        JpmMachine.forget()
+        JpmUsage.clear()
     }
 
     override fun tearDown() {
@@ -43,7 +41,10 @@ class JpmFastStatsTest : BasePlatformTestCase() {
             JpmSettings.get().state.analytics = false
             JpmAnalytics.get().update()
             JpmSettings.get().state.analytics = analytics
-            JpmMachine.run = jpm
+            JpmMachine.read = jpm
+            JpmMachine.forget()
+            JpmUsage.clear()
+            JpmSettings.get().state.canary = false
             listOf("faststats.error-tracker-server", "faststats.metrics-server", "faststats.initial-delay").forEach(System::clearProperty)
             server.stop(0)
         } finally {
@@ -69,12 +70,16 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         assertEmpty(requests)
     }
 
+    private fun collected(): String {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (requests.none { it.path == "/v1/collect" } && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        return requests.first { it.path == "/v1/collect" }.body
+    }
+
     fun testUsageStatisticsAreSentWithTheBuiltInNames() {
         JpmSettings.get().state.analytics = true
         JpmAnalytics.get().update()
-        val deadline = System.currentTimeMillis() + 10_000
-        while (requests.none { it.path == "/v1/collect" } && System.currentTimeMillis() < deadline) Thread.sleep(50)
-        val body = requests.first { it.path == "/v1/collect" }.body
+        val body = collected()
         for (name in listOf("plugin_version", "server_type", "platform_version", "java_version", "os_name", "core_count")) {
             assertTrue("$name in $body", body.contains("\"$name\":"))
         }
@@ -85,11 +90,36 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         assertTrue(body, body.contains("\"jdks_debug_symbols\":[\"temurin-25.0.5.1\"]"))
     }
 
+    fun testExtensionsChangedSettingsAndFeatureUsesAreSent() {
+        JpmSettings.get().state.canary = true
+        JpmUsage.count("migration")
+        JpmUsage.countRun(listOf("build", "--release"))
+        JpmUsage.countRun(listOf("build"))
+        JpmUsage.countRun(listOf("format", "check"))
+        JpmSettings.get().state.analytics = true
+        JpmAnalytics.get().update()
+        val body = collected()
+        assertTrue(body, body.contains("\"extensions\":[\"jpm-format\",\"maven-publish\"]"))
+        assertTrue(body, body.contains("\"project_extensions\":[]"))
+        assertTrue(body, body.contains("\"changed_settings\":[\"canary\"]"))
+        assertTrue(body, body.contains("\"migration\":1"))
+        assertTrue(body, body.contains("\"run_build\":2"))
+        assertTrue(body, body.contains("\"run_extension\":1"))
+        assertNull("sent uses are not sent again", JpmUsage.snapshot())
+    }
+
+    fun testUsesCountedWhileASubmissionIsUnderWayStay() {
+        JpmUsage.count("migration")
+        assertEquals(mapOf("migration" to 1), JpmUsage.snapshot())
+        JpmUsage.count("migration")
+        JpmUsage.sent()
+        assertEquals(mapOf("migration" to 1), JpmUsage.snapshot())
+    }
+
     fun testJdksAreReadFromJvmList() {
-        val jdks = JpmMachine.parseJdks(JVM_LIST)
+        val jdks = JpmMachine.jdks(JVM_LIST)
         assertEquals(listOf("mandrel-21.0.8", "corretto-25.0.5.1", "temurin-25.0.5.1", "openjdk-21.0.13.1"), jdks.map { it.name })
         assertEquals(listOf("temurin-25.0.5.1"), jdks.filter { it.debugSymbols }.map { it.name })
-        assertEquals("0.29.2", JpmMachine.parseVersion("jpm 0.29.2\n"))
     }
 
     fun testTurningTheSettingOffStopsTheStatistics() {
@@ -102,14 +132,11 @@ class JpmFastStatsTest : BasePlatformTestCase() {
     }
 
     companion object {
-        val JVM_LIST = """
-            ~/.jpm/jdks (jpm)
-            ├──   mandrel-21.0.8     native-image                      mandrel-21
-            ├── * corretto-25.0.5.1  (default)                         corretto-25.0.5.1+2
-            └──   temurin-25.0.5.1   debug-symbols                     temurin-25.0.5.1+2
-            /usr/lib/jvm (system)
-            └──   openjdk-21.0.13.1                                    java-21-openjdk
-            * what `java` runs here: the default
-        """.trimIndent()
+        val JVM_LIST: Map<String, Any?> = mapOf("jdks" to listOf(
+            mapOf("name" to "mandrel-21.0.8", "nativeImage" to true, "debugSymbols" to false),
+            mapOf("name" to "corretto-25.0.5.1", "default" to true, "debugSymbols" to false),
+            mapOf("name" to "temurin-25.0.5.1", "debugSymbols" to true),
+            mapOf("name" to "openjdk-21.0.13.1", "origin" to "system", "debugSymbols" to false),
+        ))
     }
 }

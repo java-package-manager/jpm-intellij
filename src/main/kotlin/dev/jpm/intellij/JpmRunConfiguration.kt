@@ -107,6 +107,7 @@ class JpmRunConfiguration(project: Project, factory: ConfigurationFactory, name:
         val args = ParametersListUtil.parse(arguments)
         return object : CommandLineState(environment) {
             override fun startProcess(): ProcessHandler {
+                JpmUsage.countRun(args)
                 val cmd = try {
                     Jpm.commandLine(dir, args, color = true)
                 } catch (e: JpmNotFoundException) {

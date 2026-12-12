@@ -44,6 +44,21 @@ class JpmSettingsState : BaseState() {
 
 @State(name = "JpmSettings", storages = [Storage("jpm.xml")])
 class JpmSettings : SimplePersistentStateComponent<JpmSettingsState>(JpmSettingsState()) {
+    /** The names of the settings that differ from their defaults, for the usage statistics; never their values. */
+    fun changed(): List<String> {
+        val defaults = JpmSettingsState()
+        val now = state
+        return listOfNotNull(
+            "jpmPath".takeIf { !now.jpmPath.isNullOrBlank() },
+            "autoReload".takeIf { now.autoReload != defaults.autoReload },
+            "runConfigurations".takeIf { now.runConfigurations != defaults.runConfigurations },
+            "formatOnSave".takeIf { now.formatOnSave != defaults.formatOnSave },
+            "languageServer".takeIf { now.languageServer != defaults.languageServer },
+            "autoUpdate".takeIf { now.autoUpdate != defaults.autoUpdate },
+            "canary".takeIf { now.canary != defaults.canary },
+        )
+    }
+
     companion object {
         fun get(): JpmSettings = service()
     }
@@ -93,7 +108,7 @@ class JpmConfigurable : BoundConfigurable("jpm") {
                 row {
                     checkBox("Send anonymous usage statistics")
                         .bindSelected({ state.analytics }, { state.analytics = it })
-                        .comment("The plugin, IDE, Java, OS and jpm versions, the number of CPU cores and the installed JDKs, to FastStats; nothing about your projects")
+                        .comment("Versions, installed JDKs and jpm extensions, changed settings and feature use counts, to FastStats; nothing about your code")
                 }
             }
         }

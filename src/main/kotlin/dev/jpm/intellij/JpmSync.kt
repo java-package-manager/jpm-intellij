@@ -79,6 +79,7 @@ class JpmSync(private val project: Project) : Disposable {
             again.set(true)
             return
         }
+        JpmUsage.count("project_load")
         loading = true
         publish()
         object : Task.Backgroundable(project, "Loading jpm project", true) {

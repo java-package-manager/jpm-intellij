@@ -19,7 +19,10 @@ object JpmInstaller {
         if (SystemInfo.isWindows) GeneralCommandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "irm $BASE/install.ps1 | iex")
         else GeneralCommandLine("sh", "-c", "curl -fsSL $BASE/install.sh | sh")
 
-    fun install(project: Project, then: () -> Unit) = run(project, "Installing jpm", installCommand(), then)
+    fun install(project: Project, then: () -> Unit) {
+        JpmUsage.count("jpm_install")
+        run(project, "Installing jpm", installCommand(), then)
+    }
 
     private fun run(project: Project, title: String, cmd: GeneralCommandLine, then: () -> Unit) {
         object : Task.Backgroundable(project, title, true) {

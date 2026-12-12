@@ -33,6 +33,7 @@ class JpmBuildSystemWizard : BuildSystemJavaNewProjectWizard {
 
         override fun setupProject(project: Project) {
             val dir = Path.of(java.path, java.name)
+            JpmUsage.count(if (context.isCreatingNewProject) "new_project" else "new_module")
             JpmModuleCreator.create(project, dir, java.name, addToWorkspace = !context.isCreatingNewProject)
         }
     }

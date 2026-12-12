@@ -105,6 +105,8 @@ object JpmUpdates {
 
     /** Upgrades jpm and updates the global extensions that [found] names, in the background. */
     fun install(project: Project, found: Found) {
+        JpmUsage.count("updates_install")
+        JpmMachine.forget()
         log.debug("update installation queued: project=${project.name} jpm=${found.jpm != null} extensions=${found.extensions.size}")
         object : Task.Backgroundable(project, "Updating jpm", true) {
             override fun run(indicator: ProgressIndicator) {

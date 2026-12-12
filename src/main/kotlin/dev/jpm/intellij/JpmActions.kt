@@ -7,6 +7,7 @@ import com.intellij.openapi.project.DumbAware
 
 class ReloadAction : AnAction(), DumbAware {
     override fun actionPerformed(e: AnActionEvent) {
+        JpmUsage.count("reload_action")
         e.project?.let { JpmSync.get(it).reload() }
     }
 

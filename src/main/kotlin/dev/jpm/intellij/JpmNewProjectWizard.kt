@@ -39,6 +39,7 @@ class JpmNewProjectWizard : GeneratorNewProjectWizard {
         override fun setupProject(project: Project) {
             val dir = Jpm.baseDir(project) ?: return
             if (Jpm.isJpmProject(dir)) return
+            JpmUsage.count("new_project")
             JpmModuleCreator.create(project, dir, dir.fileName.toString(), addToWorkspace = false)
         }
     }

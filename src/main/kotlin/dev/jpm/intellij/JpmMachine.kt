@@ -1,43 +1,46 @@
 package dev.jpm.intellij
 
 import com.intellij.openapi.diagnostic.logger
-import java.nio.file.Path
 
 /**
- * What jpm says about this machine, for the usage statistics and error reports: its version (`jpm --version`)
- * and the JDKs it finds (`jpm jvm list`), each with whether it has the vendor's debug symbols
- * (`jpm jvm install --debug-symbols`). jpm's protocol has neither, so these read the commands' output.
+ * What jpm says about this machine, for the usage statistics and error reports, over jpm's protocol: its version,
+ * the extensions installed globally (`extensions/list`), and the JDKs it finds with whether they have the
+ * vendor's debug symbols (`jvm/list`, protocol 1.6). A jpm without `jvm/list` gives no JDKs.
  */
 object JpmMachine {
     class Jdk(val name: String, val debugSymbols: Boolean)
 
+    class Info(val version: String?, val extensions: List<String>, val jdks: List<Jdk>?)
+
     private val log = logger<JpmMachine>()
-    private val branches = listOf("├── ", "└── ")
+    private const val FRESH_MS = 60_000L
 
-    var run: (List<String>) -> String? = ::output
+    var read: () -> Info = { JpmApi.machine() }
 
-    fun version(): String? = run(listOf("--version"))?.let(::parseVersion)
+    @Volatile
+    private var cached: Pair<Long, Info?>? = null
 
-    fun jdks(): List<Jdk>? = run(listOf("jvm", "list"))?.let(::parseJdks)
-
-    fun parseVersion(output: String): String? =
-        output.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("jpm ") }?.removePrefix("jpm ")?.trim()?.takeIf { it.isNotEmpty() }
-
-    fun parseJdks(output: String): List<Jdk> = output.lines().mapNotNull { line ->
-        val branch = branches.firstOrNull { line.startsWith(it) } ?: return@mapNotNull null
-        val words = line.removePrefix(branch).removePrefix("*").trim().split(Regex("\\s+"))
-        val name = words.firstOrNull()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-        Jdk(name, "debug-symbols" in words.drop(1))
-    }
-
-    private fun output(args: List<String>): String? {
-        if (Jpm.executable() == null) return null
-        return try {
-            val out = Jpm.run(Path.of(System.getProperty("user.home")), args + "--color=never", null)
-            if (out.exitCode == 0) out.stdout else null.also { log.info("jpm ${args.joinToString(" ")} exited with ${out.exitCode}") }
+    /** What jpm said in the last minute, so the statistics ask jpm once per submission; null without jpm. */
+    fun info(): Info? {
+        cached?.let { (at, info) -> if (System.currentTimeMillis() - at < FRESH_MS) return info }
+        val info = try {
+            read()
         } catch (e: Exception) {
-            log.info("jpm ${args.joinToString(" ")} failed", e)
+            log.info("Could not ask jpm about this machine: ${e.message}")
             null
         }
+        cached = System.currentTimeMillis() to info
+        return info
+    }
+
+    fun forget() {
+        cached = null
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun jdks(result: Map<String, Any?>): List<Jdk> = (result["jdks"] as? List<Any?>).orEmpty().mapNotNull { entry ->
+        val jdk = entry as? Map<String, Any?> ?: return@mapNotNull null
+        val name = jdk["name"] as? String ?: return@mapNotNull null
+        Jdk(name, jdk["debugSymbols"] == true)
     }
 }

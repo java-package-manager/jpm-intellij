@@ -36,11 +36,12 @@ class JpmErrorReporter : ErrorReportSubmitter() {
             "OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})",
             "Java: ${SystemInfo.JAVA_RUNTIME_VERSION}",
         )
+        JpmUsage.count("error_report")
         val issue = issueUrl(event.throwableText.ifBlank { event.message.orEmpty() }, additionalInfo, environment)
         val reports = events.mapNotNull { e -> e.throwable?.let { JpmFastStats.Report(it, additionalInfo) } }
         val project = CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(parentComponent))
         object : Task.Backgroundable(project, JpmBundle.message("error.report.sending"), false) {
-            override fun run(indicator: ProgressIndicator) = JpmFastStats.send(reports, version, JpmMachine.version())
+            override fun run(indicator: ProgressIndicator) = JpmFastStats.send(reports, version, JpmMachine.info()?.version)
 
             override fun onSuccess() {
                 consumer.consume(SubmittedReportInfo(SubmittedReportInfo.SubmissionStatus.NEW_ISSUE))

@@ -48,6 +48,7 @@ class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatin
     }
 
     private fun format(project: Project, dir: Path, path: Path, text: String): String? {
+        JpmUsage.count("format_on_save")
         val cmd = try {
             Jpm.commandLine(dir, listOf("format", "--stdin", path.toString()))
         } catch (e: JpmNotFoundException) {

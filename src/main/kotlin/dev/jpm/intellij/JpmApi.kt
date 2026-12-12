@@ -56,6 +56,13 @@ object JpmApi {
         info(project, classpaths, client.jpmVersion()).apply { extensionList = extensions.map(::extension) }
     }
 
+    /** jpm's version, its global extensions and, with protocol 1.6, the JDKs it finds ([JpmMachine]). */
+    fun machine(): JpmMachine.Info = connect(Path.of(System.getProperty("user.home"))) { client ->
+        val extensions = client.extensions(null).filter { it.source() == "global" }.map { it.id() ?: it.key().orEmpty() }.filter { it.isNotEmpty() }
+        val jdks = if (client.supports("jvm/list")) JpmMachine.jdks(client.call("jvm/list", emptyMap())) else null
+        JpmMachine.Info(client.jpmVersion(), extensions, jdks)
+    }
+
     fun extension(e: dev.jpm.api.model.Extension) = JpmExtensionInfo(e.id() ?: e.key().orEmpty(), e.key(), e.source(), e.version(), e.description(),
         e.commands().orEmpty().map(::command), e.after().orEmpty(),
         e.checks().orEmpty().map { JpmExtensionCheck(it.id(), it.description()) },

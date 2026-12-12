@@ -8,6 +8,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.util.concurrency.AppExecutorUtil
 import dev.faststats.Attributes
 import dev.faststats.Config
@@ -24,7 +25,9 @@ import java.util.UUID
  *
  * Both send FastStats' built-in data: the plugin version, the IDE (`server_type`) and its version
  * (`platform_version`), and the SDK's Java, OS and core count; and what jpm says about the machine
- * ([JpmMachine]): its version, and in the statistics the JDKs it finds and which have debug symbols. Each error report builds a context and shuts
+ * ([JpmMachine]): its version, and in the statistics the JDKs it finds, which have debug symbols, and the
+ * extensions installed globally. The statistics also carry the extensions the open projects declare, the names
+ * of the changed settings, and how often each feature was used ([JpmUsage]). Each error report builds a context and shuts
  * it down, which sends it at once; [JpmAnalytics] keeps one context for the statistics while they are on.
  */
 object JpmFastStats {
@@ -112,9 +115,14 @@ class JpmAnalytics : Disposable {
                     Runnable { future.cancel(false) }
                 }
                 .metrics { factory ->
-                    factory.addMetric(Metric.string("jpm_version") { JpmMachine.version() })
-                        .addMetric(Metric.stringArray("jdks") { JpmMachine.jdks()?.map { it.name }?.toTypedArray() })
-                        .addMetric(Metric.stringArray("jdks_debug_symbols") { JpmMachine.jdks()?.filter { it.debugSymbols }?.map { it.name }?.toTypedArray() })
+                    factory.addMetric(Metric.string("jpm_version") { JpmMachine.info()?.version })
+                        .addMetric(Metric.stringArray("jdks") { JpmMachine.info()?.jdks?.map { it.name }?.toTypedArray() })
+                        .addMetric(Metric.stringArray("jdks_debug_symbols") { JpmMachine.info()?.jdks?.filter { it.debugSymbols }?.map { it.name }?.toTypedArray() })
+                        .addMetric(Metric.stringArray("extensions") { JpmMachine.info()?.extensions?.toTypedArray() })
+                        .addMetric(Metric.stringArray("project_extensions") { projectExtensions().toTypedArray() })
+                        .addMetric(Metric.stringArray("changed_settings") { JpmSettings.get().changed().toTypedArray() })
+                        .addMetric(Metric.numberMap("feature_uses") { JpmUsage.snapshot() })
+                        .onFlush(JpmUsage::sent)
                         .create()
                 }
                 .build()
@@ -123,7 +131,13 @@ class JpmAnalytics : Disposable {
             running.stopSubmission()
             context = null
         }
+        if (!wanted) JpmUsage.clear()
     }
+
+    private fun projectExtensions(): List<String> = ProjectManager.getInstance().openProjects
+        .filterNot { it.isDisposed }
+        .flatMap { project -> JpmSync.get(project).infos.orEmpty().flatMap { it.extensionList } }
+        .filter { it.source == "project" }.map { it.id }.distinct().sorted()
 
     val isRunning: Boolean
         @Synchronized get() = context != null
