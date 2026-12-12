@@ -11,7 +11,7 @@ class JpmFastStatsTest : BasePlatformTestCase() {
 
     private val requests = CopyOnWriteArrayList<Request>()
     private lateinit var server: HttpServer
-    private var analytics = true
+    private val saved = JpmSettingsState()
     private val jpm = JpmMachine.read
 
     override fun setUp() {
@@ -28,7 +28,7 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         System.setProperty("faststats.error-tracker-server", url)
         System.setProperty("faststats.metrics-server", url)
         System.setProperty("faststats.initial-delay", "0")
-        analytics = JpmSettings.get().state.analytics
+        saved.copyFrom(JpmSettings.get().state)
         JpmMachine.read = {
             JpmMachine.Info("0.29.2", listOf("jpm-format", "maven-publish"), JpmMachine.jdks(JVM_LIST))
         }
@@ -38,13 +38,12 @@ class JpmFastStatsTest : BasePlatformTestCase() {
 
     override fun tearDown() {
         try {
-            JpmSettings.get().state.analytics = false
+            JpmSettings.get().state.telemetry = false
             JpmAnalytics.get().update()
-            JpmSettings.get().state.analytics = analytics
+            JpmSettings.get().state.copyFrom(saved)
             JpmMachine.read = jpm
             JpmMachine.forget()
             JpmUsage.clear()
-            JpmSettings.get().state.canary = false
             listOf("faststats.error-tracker-server", "faststats.metrics-server", "faststats.initial-delay").forEach(System::clearProperty)
             server.stop(0)
         } finally {
@@ -77,7 +76,7 @@ class JpmFastStatsTest : BasePlatformTestCase() {
     }
 
     fun testUsageStatisticsAreSentWithTheBuiltInNames() {
-        JpmSettings.get().state.analytics = true
+        JpmSettings.get().state.telemetry = true
         JpmAnalytics.get().update()
         val body = collected()
         for (name in listOf("plugin_version", "server_type", "platform_version", "java_version", "os_name", "core_count")) {
@@ -96,7 +95,7 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         JpmUsage.countRun(listOf("build", "--release"))
         JpmUsage.countRun(listOf("build"))
         JpmUsage.countRun(listOf("format", "check"))
-        JpmSettings.get().state.analytics = true
+        JpmSettings.get().state.telemetry = true
         JpmAnalytics.get().update()
         val body = collected()
         assertTrue(body, body.contains("\"extensions\":[\"jpm-format\",\"maven-publish\"]"))
@@ -123,12 +122,46 @@ class JpmFastStatsTest : BasePlatformTestCase() {
     }
 
     fun testTurningTheSettingOffStopsTheStatistics() {
-        JpmSettings.get().state.analytics = true
+        JpmSettings.get().state.telemetry = true
         JpmAnalytics.get().update()
         assertTrue(JpmAnalytics.get().isRunning)
-        JpmSettings.get().state.analytics = false
+        JpmSettings.get().state.telemetry = false
         JpmAnalytics.get().update()
         assertFalse(JpmAnalytics.get().isRunning)
+    }
+
+    fun testTheMainSwitchTurnsEverythingOff() {
+        val settings = JpmSettings.get()
+        assertTrue(settings.sendsStatistics() && settings.sendsAdditionalStatistics() && settings.sendsErrorReports())
+        settings.state.telemetry = false
+        assertFalse(settings.sendsStatistics() || settings.sendsAdditionalStatistics() || settings.sendsErrorReports())
+        JpmUsage.count("migration")
+        assertNull("nothing is counted", JpmUsage.snapshot())
+    }
+
+    fun testEachKindHasItsOwnToggle() {
+        val settings = JpmSettings.get()
+        settings.state.usageStatistics = false
+        assertFalse(settings.sendsStatistics())
+        assertFalse("additional statistics travel with the usage statistics", settings.sendsAdditionalStatistics())
+        assertTrue(settings.sendsErrorReports())
+        JpmAnalytics.get().update()
+        assertFalse(JpmAnalytics.get().isRunning)
+        settings.state.usageStatistics = true
+        settings.state.errorReports = false
+        assertTrue(settings.sendsStatistics() && settings.sendsAdditionalStatistics())
+        assertFalse(settings.sendsErrorReports())
+    }
+
+    fun testWithoutAdditionalStatisticsOnlyTheBuiltInDataIsSent() {
+        JpmSettings.get().state.additionalStatistics = false
+        JpmAnalytics.get().update()
+        val body = collected()
+        assertTrue(body, body.contains("\"plugin_version\":"))
+        assertTrue(body, body.contains("\"java_version\":"))
+        for (name in listOf("jpm_version", "jdks", "extensions", "project_extensions", "changed_settings", "feature_uses")) {
+            assertFalse("$name in $body", body.contains("\"$name\""))
+        }
     }
 
     companion object {

@@ -20,7 +20,8 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 class JpmErrorReporter : ErrorReportSubmitter() {
-    override fun getReportActionText(): String = JpmBundle.message("error.report.action")
+    override fun getReportActionText(): String =
+        JpmBundle.message(if (JpmSettings.get().sendsErrorReports()) "error.report.action" else "error.report.action.github")
 
     override fun submit(
         events: Array<out IdeaLoggingEvent>,
@@ -38,6 +39,11 @@ class JpmErrorReporter : ErrorReportSubmitter() {
         )
         JpmUsage.count("error_report")
         val issue = issueUrl(event.throwableText.ifBlank { event.message.orEmpty() }, additionalInfo, environment)
+        if (!JpmSettings.get().sendsErrorReports()) {
+            BrowserUtil.browse(issue)
+            consumer.consume(SubmittedReportInfo(SubmittedReportInfo.SubmissionStatus.NEW_ISSUE))
+            return true
+        }
         val reports = events.mapNotNull { e -> e.throwable?.let { JpmFastStats.Report(it, additionalInfo) } }
         val project = CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(parentComponent))
         object : Task.Backgroundable(project, JpmBundle.message("error.report.sending"), false) {

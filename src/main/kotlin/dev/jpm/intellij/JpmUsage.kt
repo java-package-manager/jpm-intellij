@@ -18,6 +18,7 @@ object JpmUsage {
     private var pending: Map<String, Int> = emptyMap()
 
     fun count(feature: String) {
+        if (!JpmSettings.get().sendsAdditionalStatistics()) return
         counts.computeIfAbsent(feature) { AtomicInteger() }.incrementAndGet()
     }
 

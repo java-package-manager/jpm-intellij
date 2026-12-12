@@ -88,15 +88,16 @@ object JpmFastStats {
     private class FastStatsConfig(private val id: UUID, private val metrics: Boolean) : Config {
         override fun serverId() = id
         override fun enabled() = true
-        override fun submitMetrics() = metrics
+        override fun submitMetrics() = metrics && JpmSettings.get().sendsStatistics()
         override fun errorTracking() = true
-        override fun additionalMetrics() = metrics
+        override fun additionalMetrics() = metrics && JpmSettings.get().sendsAdditionalStatistics()
         override fun debug() = false
     }
 }
 
 /**
- * Sends anonymous usage statistics while the "Send anonymous usage statistics" setting is on (the default).
+ * Sends anonymous usage statistics while the "Usage statistics" setting is on (the default), and the additional
+ * statistics with them while "Additional statistics" is on too; the SDK reads both at every submission.
  * The SDK sends them about 30 seconds after the start and every 30 minutes after that, on the IDE's own
  * scheduler. Turning the setting off or unloading the plugin stops them at once, without sending more.
  */
@@ -106,7 +107,7 @@ class JpmAnalytics : Disposable {
 
     @Synchronized
     fun update() {
-        val wanted = JpmSettings.get().state.analytics && allowed()
+        val wanted = JpmSettings.get().sendsStatistics() && allowed()
         val running = context
         if (wanted && running == null) {
             context = JpmFastStats.builder(JpmFastStats.pluginVersion(), metrics = true)
@@ -131,7 +132,7 @@ class JpmAnalytics : Disposable {
             running.stopSubmission()
             context = null
         }
-        if (!wanted) JpmUsage.clear()
+        if (!JpmSettings.get().sendsAdditionalStatistics()) JpmUsage.clear()
     }
 
     private fun projectExtensions(): List<String> = ProjectManager.getInstance().openProjects
