@@ -29,6 +29,7 @@
     <resource-bundle>messages.JpmBundle</resource-bundle>
 
     <extensions defaultExtensionNs="com.intellij">
+        <errorHandler implementation="dev.jpm.intellij.JpmErrorReporter"/>
         <notificationGroup id="jpm" displayType="BALLOON" bundle="messages.JpmBundle" key="notification.group"/>
 
         <applicationService serviceImplementation="dev.jpm.intellij.JpmSettings"/>

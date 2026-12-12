@@ -1,5 +1,6 @@
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 
 plugins {
     id("java")
@@ -15,6 +16,8 @@ repositories {
     mavenCentral()
     // dev.jpm:jpm-api, jpm's client
     maven("https://repo.thenextlvl.net/releases")
+    // dev.faststats.metrics:core, which sends error reports
+    maven("https://repo.faststats.dev/releases")
     intellijPlatform {
         defaultRepositories()
     }
@@ -22,6 +25,9 @@ repositories {
 
 dependencies {
     implementation("dev.jpm:jpm-api:0.26.0")
+    implementation("dev.faststats.metrics:core:0.33.0") {
+        exclude(group = "org.jetbrains", module = "annotations")
+    }
     intellijPlatform {
         intellijIdea("2026.1.5.1")
         bundledPlugin("com.intellij.java")
@@ -52,6 +58,9 @@ intellijPlatform {
             create(IntelliJPlatformType.IntellijIdea, "2026.1.5.1")
             create(IntelliJPlatformType.IntellijIdea, "2026.3")
         }
+        // FastStats marks the API its platforms are built with as internal (docs/adr/0004-error-reports.md), and the
+        // verifier cannot ignore single internal usages; verifyPlugin checks internal usages itself, after the verifier.
+        failureLevel = failureLevel.get() - VerifyPluginTask.FailureLevel.INTERNAL_API_USAGES
     }
     // Marketplace publishing and signing, used by the release job when these secrets are set.
     publishing {
@@ -67,5 +76,15 @@ intellijPlatform {
             sinceBuild = "261"
             untilBuild = provider { null }
         }
+    }
+}
+
+tasks.verifyPlugin {
+    val reports = layout.buildDirectory.dir("reports/pluginVerifier")
+    doLast {
+        val allowed = Regex("""^Internal \w+ dev\.faststats\.""")
+        val internal = reports.get().asFileTree.matching { include("**/internal-api-usages.txt") }.files
+            .flatMap { it.readLines() }.filter { it.isNotBlank() && !allowed.containsMatchIn(it) }.distinct()
+        if (internal.isNotEmpty()) throw GradleException("Internal API usages:\n" + internal.joinToString("\n"))
     }
 }
