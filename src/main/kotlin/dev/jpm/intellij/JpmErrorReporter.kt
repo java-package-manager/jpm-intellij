@@ -40,7 +40,7 @@ class JpmErrorReporter : ErrorReportSubmitter() {
         val reports = events.mapNotNull { e -> e.throwable?.let { JpmFastStats.Report(it, additionalInfo) } }
         val project = CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(parentComponent))
         object : Task.Backgroundable(project, JpmBundle.message("error.report.sending"), false) {
-            override fun run(indicator: ProgressIndicator) = JpmFastStats.send(reports, version)
+            override fun run(indicator: ProgressIndicator) = JpmFastStats.send(reports, version, JpmMachine.version())
 
             override fun onSuccess() {
                 consumer.consume(SubmittedReportInfo(SubmittedReportInfo.SubmissionStatus.NEW_ISSUE))

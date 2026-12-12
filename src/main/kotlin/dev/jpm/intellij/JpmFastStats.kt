@@ -12,7 +12,7 @@ import com.intellij.util.concurrency.AppExecutorUtil
 import dev.faststats.Attributes
 import dev.faststats.Config
 import dev.faststats.ErrorTracker
-import dev.faststats.Metrics
+import dev.faststats.data.Metric
 import dev.faststats.SimpleContext
 import dev.faststats.internal.Logger
 import dev.faststats.internal.PlatformLoggerFactory
@@ -22,8 +22,9 @@ import java.util.UUID
  * The plugin's FastStats project (https://faststats.dev/project/jpm-intellij): error reports the user sends
  * from the IDE's error dialog, and anonymous usage statistics unless they are turned off in the settings.
  *
- * Both send FastStats' built-in data only: the plugin version, the IDE (`server_type`) and its version
- * (`platform_version`), and the SDK's Java, OS and core count. Each error report builds a context and shuts
+ * Both send FastStats' built-in data: the plugin version, the IDE (`server_type`) and its version
+ * (`platform_version`), and the SDK's Java, OS and core count; and what jpm says about the machine
+ * ([JpmMachine]): its version, and in the statistics the JDKs it finds and which have debug symbols. Each error report builds a context and shuts
  * it down, which sends it at once; [JpmAnalytics] keeps one context for the statistics while they are on.
  */
 object JpmFastStats {
@@ -35,9 +36,10 @@ object JpmFastStats {
 
     fun pluginVersion(): String? = (JpmFastStats::class.java.classLoader as? PluginAwareClassLoader)?.pluginDescriptor?.version
 
-    fun send(reports: List<Report>, pluginVersion: String?) {
+    fun send(reports: List<Report>, pluginVersion: String?, jpmVersion: String?) {
         if (reports.isEmpty()) return
         val tracker = ErrorTracker.contextUnaware()
+        jpmVersion?.let { tracker.getAttributes().put("jpm_version", it) }
         val context = builder(pluginVersion, metrics = false)
             .scheduler { _, _, _, _ -> Runnable {} }
             .errorTrackerService(tracker)
@@ -85,7 +87,7 @@ object JpmFastStats {
         override fun enabled() = true
         override fun submitMetrics() = metrics
         override fun errorTracking() = true
-        override fun additionalMetrics() = false
+        override fun additionalMetrics() = metrics
         override fun debug() = false
     }
 }
@@ -109,7 +111,12 @@ class JpmAnalytics : Disposable {
                     val future = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay(task, initialDelay, period, unit)
                     Runnable { future.cancel(false) }
                 }
-                .metrics(Metrics.Factory::create)
+                .metrics { factory ->
+                    factory.addMetric(Metric.string("jpm_version") { JpmMachine.version() })
+                        .addMetric(Metric.stringArray("jdks") { JpmMachine.jdks()?.map { it.name }?.toTypedArray() })
+                        .addMetric(Metric.stringArray("jdks_debug_symbols") { JpmMachine.jdks()?.filter { it.debugSymbols }?.map { it.name }?.toTypedArray() })
+                        .create()
+                }
                 .build()
                 .also { it.ready() }
         } else if (!wanted && running != null) {

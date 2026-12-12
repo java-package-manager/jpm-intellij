@@ -93,7 +93,7 @@ class JpmConfigurable : BoundConfigurable("jpm") {
                 row {
                     checkBox("Send anonymous usage statistics")
                         .bindSelected({ state.analytics }, { state.analytics = it })
-                        .comment("The plugin, IDE, Java and OS versions and the number of CPU cores, to FastStats; nothing about your projects")
+                        .comment("The plugin, IDE, Java, OS and jpm versions, the number of CPU cores and the installed JDKs, to FastStats; nothing about your projects")
                 }
             }
         }

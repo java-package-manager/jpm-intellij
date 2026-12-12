@@ -12,6 +12,7 @@ class JpmFastStatsTest : BasePlatformTestCase() {
     private val requests = CopyOnWriteArrayList<Request>()
     private lateinit var server: HttpServer
     private var analytics = true
+    private val jpm = JpmMachine.run
 
     override fun setUp() {
         super.setUp()
@@ -28,6 +29,13 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         System.setProperty("faststats.metrics-server", url)
         System.setProperty("faststats.initial-delay", "0")
         analytics = JpmSettings.get().state.analytics
+        JpmMachine.run = { args ->
+            when (args) {
+                listOf("--version") -> "jpm 0.29.2\n"
+                listOf("jvm", "list") -> JVM_LIST
+                else -> null
+            }
+        }
     }
 
     override fun tearDown() {
@@ -35,6 +43,7 @@ class JpmFastStatsTest : BasePlatformTestCase() {
             JpmSettings.get().state.analytics = false
             JpmAnalytics.get().update()
             JpmSettings.get().state.analytics = analytics
+            JpmMachine.run = jpm
             listOf("faststats.error-tracker-server", "faststats.metrics-server", "faststats.initial-delay").forEach(System::clearProperty)
             server.stop(0)
         } finally {
@@ -43,7 +52,7 @@ class JpmFastStatsTest : BasePlatformTestCase() {
     }
 
     fun testAReportIsSentAtOnceWithTheErrorAndTheDescription() {
-        JpmFastStats.send(listOf(JpmFastStats.Report(IllegalStateException("sync broke"), "Reloading the project")), "1.2.3")
+        JpmFastStats.send(listOf(JpmFastStats.Report(IllegalStateException("sync broke"), "Reloading the project")), "1.2.3", "0.29.2")
         val request = requests.single()
         assertEquals("/v1/error", request.path)
         assertEquals("Bearer ${JpmFastStats.TOKEN}", request.authorization)
@@ -52,10 +61,11 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         assertTrue(request.body, request.body.contains("\"plugin_version\":\"1.2.3\""))
         assertTrue(request.body, request.body.contains("\"project_name\":\"jpm-intellij\""))
         assertTrue(request.body, request.body.contains("\"client\":true"))
+        assertTrue(request.body, request.body.contains("\"jpm_version\":\"0.29.2\""))
     }
 
     fun testNothingIsSentWithoutAnError() {
-        JpmFastStats.send(emptyList(), "1.2.3")
+        JpmFastStats.send(emptyList(), "1.2.3", null)
         assertEmpty(requests)
     }
 
@@ -70,6 +80,16 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         }
         assertTrue(body, body.contains("\"client\":true"))
         assertFalse(body, body.contains("player_count"))
+        assertTrue(body, body.contains("\"jpm_version\":\"0.29.2\""))
+        assertTrue(body, body.contains("\"jdks\":[\"mandrel-21.0.8\",\"corretto-25.0.5.1\",\"temurin-25.0.5.1\",\"openjdk-21.0.13.1\"]"))
+        assertTrue(body, body.contains("\"jdks_debug_symbols\":[\"temurin-25.0.5.1\"]"))
+    }
+
+    fun testJdksAreReadFromJvmList() {
+        val jdks = JpmMachine.parseJdks(JVM_LIST)
+        assertEquals(listOf("mandrel-21.0.8", "corretto-25.0.5.1", "temurin-25.0.5.1", "openjdk-21.0.13.1"), jdks.map { it.name })
+        assertEquals(listOf("temurin-25.0.5.1"), jdks.filter { it.debugSymbols }.map { it.name })
+        assertEquals("0.29.2", JpmMachine.parseVersion("jpm 0.29.2\n"))
     }
 
     fun testTurningTheSettingOffStopsTheStatistics() {
@@ -79,5 +99,17 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         JpmSettings.get().state.analytics = false
         JpmAnalytics.get().update()
         assertFalse(JpmAnalytics.get().isRunning)
+    }
+
+    companion object {
+        val JVM_LIST = """
+            ~/.jpm/jdks (jpm)
+            ├──   mandrel-21.0.8     native-image                      mandrel-21
+            ├── * corretto-25.0.5.1  (default)                         corretto-25.0.5.1+2
+            └──   temurin-25.0.5.1   debug-symbols                     temurin-25.0.5.1+2
+            /usr/lib/jvm (system)
+            └──   openjdk-21.0.13.1                                    java-21-openjdk
+            * what `java` runs here: the default
+        """.trimIndent()
     }
 }
