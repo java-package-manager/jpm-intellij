@@ -27,8 +27,9 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         val url = "http://127.0.0.1:${server.address.port}"
         System.setProperty("faststats.error-tracker-server", url)
         System.setProperty("faststats.metrics-server", url)
-        System.setProperty("faststats.initial-delay", "0")
+        System.setProperty("faststats.initial-delay", "1")
         saved.copyFrom(JpmSettings.get().state)
+        JpmSettings.get().state.copyFrom(JpmSettingsState())
         JpmMachine.read = {
             JpmMachine.Info("0.29.2", listOf("jpm-format", "maven-publish"), JpmMachine.jdks(JVM_LIST))
         }
@@ -104,6 +105,8 @@ class JpmFastStatsTest : BasePlatformTestCase() {
         assertTrue(body, body.contains("\"migration\":1"))
         assertTrue(body, body.contains("\"run_build\":2"))
         assertTrue(body, body.contains("\"run_extension\":1"))
+        val flushed = System.currentTimeMillis() + 10_000
+        while (JpmUsage.snapshot() != null && System.currentTimeMillis() < flushed) Thread.sleep(50)
         assertNull("sent uses are not sent again", JpmUsage.snapshot())
     }
 
