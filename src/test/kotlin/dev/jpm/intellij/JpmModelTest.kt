@@ -87,4 +87,13 @@ class JpmModelTest {
         assertEquals(listOf(".cache/build/demo/classes", ".cache/build/other", ".cache/patch"), excluded)
         assertEquals(listOf(root.resolve("dist")), JpmProjectSetup.excludedPaths(root.resolve("dist"), listOf(gen)))
     }
+
+    @Test
+    fun keepsTheJavacOptionsIntelliJDoesNotSetItself() {
+        val javacArgs = listOf("--add-reads", "app=ALL-UNNAMED", "-Xlint:all", "--release", "21", "-parameters")
+        val modulePath = listOf("--module-path", "/r/a.jar:/r/b.jar", "-cp", "/r/c.jar", "--add-reads", "app=ALL-UNNAMED",
+            "--add-modules=jdk.incubator.vector", "--add-exports", "java.base/sun.nio.ch=app")
+        assertEquals(listOf("--add-reads", "app=ALL-UNNAMED", "-Xlint:all", "-parameters", "--add-modules=jdk.incubator.vector",
+            "--add-exports", "java.base/sun.nio.ch=app"), JpmApi.javacOptions(javacArgs, modulePath))
+    }
 }

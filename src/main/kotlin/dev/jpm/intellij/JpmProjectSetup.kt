@@ -1,5 +1,6 @@
 package dev.jpm.intellij
 
+import com.intellij.compiler.CompilerConfiguration
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.JavaModuleType
@@ -35,8 +36,8 @@ import kotlin.io.path.listDirectoryEntries
 
 /**
  * Applies what jpm reports ([JpmApi]) to the IntelliJ project: one module per jpm module (plus one for
- * the workspace root), its folders, its dependencies as project libraries with sources, its JDK and
- * language level. Everything jpm set up before and no longer reports is removed again.
+ * the workspace root), its folders, its dependencies as project libraries with sources, its JDK, language
+ * level and javac options. Everything jpm set up before and no longer reports is removed again.
  */
 object JpmProjectSetup {
     const val LIBRARY_PREFIX = "jpm: "
@@ -91,6 +92,7 @@ object JpmProjectSetup {
         for (name in wanted.keys) modules[name] = moduleModel.findModuleByName(name) ?: newModule(moduleModel, ideaDir, name)
 
         val rootModels = ArrayList<ModifiableRootModel>()
+        val javacOptions = LinkedHashMap<Module, List<String>>()
         infos.forEachIndexed { i, info ->
             val projectDir = Path.of(info.projectDir)
             if (info.workspace) {
@@ -107,10 +109,23 @@ object JpmProjectSetup {
                 val model = ModuleRootManager.getInstance(modules.getValue(names[i].getValue(m.name))).modifiableModel
                 configureModule(model, m, sdkFor(m), own, libraries, projectDir)
                 rootModels.add(model)
+                javacOptions[model.module] = m.javacOptions.orEmpty()
             }
         }
         ModifiableModelCommitter.multiCommit(rootModels.toTypedArray(), moduleModel)
+        applyJavacOptions(project, javacOptions)
         PropertiesComponent.getInstance(project).setList(MODULES_KEY, wanted.keys.toList())
+    }
+
+    /**
+     * Gives each module jpm's javac options, which the editor reads too (an `--add-reads` decides what a named
+     * module may use); a module without any gets the project's options again.
+     */
+    private fun applyJavacOptions(project: Project, options: Map<Module, List<String>>) {
+        val config = CompilerConfiguration.getInstance(project)
+        for ((module, list) in options) {
+            if (list.isEmpty()) config.removeAdditionalOptions(module) else config.setAdditionalOptions(module, list)
+        }
     }
 
     private fun newModule(model: ModifiableModuleModel, projectDir: Path, name: String): Module {

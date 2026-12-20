@@ -158,6 +158,7 @@ object JpmApi {
         javaHome = m.jdk().home()?.toString()
         javaError = m.jdk().error()
         release = m.jdk().release()
+        javacOptions = javacOptions(m.javacArgs().orEmpty(), m.modulePath()?.options().orEmpty())
         dependencies = m.dependencies().map { d ->
             JpmDependencyInfo().apply {
                 key = d.key()
@@ -170,6 +171,34 @@ object JpmApi {
         }
         ideDependencies = cp?.let { ideDependencies(m, it) }.orEmpty()
         graph = cp?.let { graph(it) }.orEmpty()
+    }
+
+    /** The javac options IntelliJ sets itself, from the module's dependencies, folders, language level and encoding. */
+    private val IDE_OPTIONS = setOf("--module-path", "-p", "--class-path", "-classpath", "-cp", "--processor-path", "-processorpath",
+        "--processor-module-path", "--upgrade-module-path", "--system", "-d", "-s", "-h", "--source-path", "-sourcepath",
+        "--release", "-source", "--source", "-target", "--target", "-encoding")
+
+    /**
+     * The module's [javacArgs] followed by jpm's module path [modulePathOptions], without the options that name
+     * paths or that IntelliJ sets itself ([IDE_OPTIONS]), and without repeats.
+     */
+    fun javacOptions(javacArgs: List<String>, modulePathOptions: List<String>): List<String> {
+        val out = ArrayList<String>()
+        val seen = HashSet<Pair<String, String?>>()
+        for (args in listOf(javacArgs, modulePathOptions)) {
+            var i = 0
+            while (i < args.size) {
+                val arg = args[i]
+                val name = arg.substringBefore('=')
+                val takesValue = arg.startsWith("-") && '=' !in arg && i + 1 < args.size && !args[i + 1].startsWith("-")
+                val value = if (takesValue) args[i + 1] else null
+                i += if (takesValue) 2 else 1
+                if (name in IDE_OPTIONS || !seen.add(arg to value)) continue
+                out.add(arg)
+                value?.let(out::add)
+            }
+        }
+        return out
     }
 
     /** Every package on the module's classpaths with its version and the packages it depends on. */

@@ -79,6 +79,11 @@ class JpmModuleInfo {
     var javaHome: String? = null
     var javaError: String? = null
     var release: Int? = null
+    /**
+     * The javac options that change what the module's code may use, such as `--add-reads`: its own `javacArgs`,
+     * then the ones jpm adds for a named module. Paths are left out; IntelliJ derives them from the dependencies.
+     */
+    var javacOptions: List<String>? = null
     var dependencies: List<JpmDependencyInfo>? = null
     var ideDependencies: List<JpmIdeDependency>? = null
     /** Every package on the module's classpaths with the packages it depends on, for the dependency tree. */

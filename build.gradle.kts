@@ -24,7 +24,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.jpm:jpm-api:0.26.0")
+    implementation("dev.jpm:jpm-api:0.33.1")
     implementation("dev.faststats.metrics:core:0.33.0") {
         exclude(group = "org.jetbrains", module = "annotations")
     }

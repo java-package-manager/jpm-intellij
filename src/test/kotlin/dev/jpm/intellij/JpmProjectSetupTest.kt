@@ -33,6 +33,7 @@ class JpmProjectSetupTest : HeavyPlatformTestCase() {
         write("api/src/demo/api/Greeter.java", "package demo.api; public interface Greeter { String greet(); }")
         write("app/project.jsonc", """
             { "name": "app", "group": "demo", "version": "1.0.0", "java": "21", "target": "17", "main": "demo.App",
+              "javacArgs": ["-Xlint:deprecation"],
               "define": { "GREETING": { "type": "string", "default": "hi" } },
               "runtime": { "workspace:api": "*", "org.apache.commons:commons-lang3": "3.17.0" },
               "test": { "org.junit.jupiter:junit-jupiter-api": "5.11.4" } }
@@ -80,6 +81,10 @@ class JpmProjectSetupTest : HeavyPlatformTestCase() {
         assertEquals(Path.of(info.modules.first().javaHome!!).normalize(), Path.of(sdk!!.homePath!!).normalize())
         assertEquals("17", app.getModuleExtension(com.intellij.openapi.roots.LanguageLevelModuleExtension::class.java)
             .languageLevel!!.toJavaVersion().feature.toString())
+
+        val compiler = com.intellij.compiler.CompilerConfiguration.getInstance(project)
+        assertEquals(listOf("-Xlint:deprecation"), compiler.getAdditionalOptions(modules.getValue("app")))
+        assertEmpty(compiler.getAdditionalOptions(modules.getValue("api")))
 
         ApplicationManager.getApplication().invokeAndWait { JpmProjectSetup.apply(project, info) }
         assertEquals(3, ModuleManager.getInstance(project).modules.size)
