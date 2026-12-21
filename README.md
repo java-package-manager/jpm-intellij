@@ -14,6 +14,13 @@ https://github.com/java-package-manager/jpm-intellij/releases/latest/download/up
 
 IntelliJ will check this repository for plugin updates. To install a release ZIP manually, choose **Settings | Plugins | ⚙ | Install Plugin from Disk** and select the ZIP from [GitHub Releases](https://github.com/java-package-manager/jpm-intellij/releases).
 
+## In the editor and the tool window
+
+- In `project.jsonc`, the items of a dependency's `"exclude"` complete with the packages it brings in, the manifest's own `"exclude"` with what all runtime and dev dependencies bring in, and `"filter"` with the text files in the resource folders.
+- `project.lock` counts as generated: the editor warns before you edit it.
+- The jpm tool window lists the project's tasks, `jpm check` among them. Right-click a task and choose **Assign Shortcut…** to give it a keyboard shortcut; the shortcut runs the same task in every jpm project that has it. All of them are in **Settings | Keymap | Plugins | jpm** too.
+- **Run jpm check** in the commit options runs `jpm check`, tests included, before each commit, in every jpm project the commit changes files of, and stops the commit when it finds errors. It is off by default and set per project. It checks the files on disk, including changes that are not part of the commit.
+
 ## Reporting errors and usage statistics
 
 The plugin shares anonymous data with the jpm team through [FastStats](https://faststats.dev), with a random installation ID and never anything about your code. All of it is on by default; **Settings | Build, Execution, Deployment | Build Tools | jpm | Privacy** turns each kind off, or all of them with **Share data with the jpm team**:
