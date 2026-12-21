@@ -9,3 +9,4 @@ comments (see [0001](0001-decisions-live-in-adrs.md)).
 | [0002](0002-loading-jpm-projects.md) | Loading jpm projects into the IDE |
 | [0003](0003-tool-window-and-tasks.md) | The jpm tool window and its tasks |
 | [0004](0004-error-reports.md) | Error reports and usage statistics go to FastStats |
+| [0005](0005-commit-check.md) | `jpm check` before a commit |

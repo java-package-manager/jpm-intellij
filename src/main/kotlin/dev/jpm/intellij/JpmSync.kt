@@ -25,7 +25,7 @@ class JpmSync(private val project: Project) : Disposable {
     /** Each jpm project as jpm last reported it, or null before the first load. */
     @Volatile
     var infos: List<JpmProjectInfo>? = null
-        private set
+        internal set
 
     /** The first jpm project, for callers that need just one. */
     val info: JpmProjectInfo? get() = infos?.firstOrNull()

@@ -19,6 +19,7 @@ import com.intellij.openapi.project.ProjectManager
  * - Run tool window tabs of jpm commands (their run configuration, state and process listener);
  * - the temporary run configurations the jpm tool window creates;
  * - jpm notifications, whose actions are the plugin's code;
+ * - the actions of the tool window's tasks;
  * - a project load still running.
  *
  * Before the plugin unloads, this stops and closes all of them in every open project. Saved jpm run
@@ -30,6 +31,7 @@ class JpmUnloader : DynamicPluginListener {
         log.info("beforePluginUnload: update=$isUpdate projects=${ProjectManager.getInstance().openProjects.size}")
         for (project in ProjectManager.getInstance().openProjects) release(project)
         release(null)
+        JpmTaskActions.unregister()
         log.info("beforePluginUnload: cleanup complete; update=$isUpdate")
     }
 

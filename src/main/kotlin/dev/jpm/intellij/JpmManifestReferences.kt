@@ -128,7 +128,7 @@ object JpmManifest {
 
     private fun isDependencyKey(path: List<String>) = path.size == 3 && path[0] in SCOPES && path[2] == "@key"
 
-    private fun isExclusion(path: List<String>) = path == listOf("exclude", "#") || path.size == 4 && path[0] in SCOPES && path[2] == "exclude" && path[3] == "#"
+    fun isExclusion(path: List<String>) = path == listOf("exclude", "#") || path.size == 4 && path[0] in SCOPES && path[2] == "exclude" && path[3] == "#"
 
     private fun range(literal: JsonStringLiteral) = TextRange(1, maxOf(1, literal.textLength - 1))
 
@@ -140,11 +140,24 @@ object JpmManifest {
 
     /** The jpm module whose manifest this is, as jpm last reported it. */
     private fun jpmModule(literal: JsonStringLiteral): JpmModuleInfo? {
-        val parent = literal.containingFile.originalFile.virtualFile?.parent ?: return null
-        val dir = parent.fileSystem.getNioPath(parent) ?: return null
-        val infos = literal.project.getService(JpmSync::class.java)?.infos ?: return null
-        return infos.asSequence().flatMap { it.modules }.firstOrNull { runCatching { java.nio.file.Path.of(it.dir).toRealPath() == dir.toRealPath() }.getOrDefault(false) }
+        val dir = folder(literal) ?: return null
+        return infos(literal).asSequence().flatMap { it.modules }.firstOrNull { isFolder(it.dir, dir) }
     }
+
+    /** The jpm modules this manifest is about: all of them for a workspace's root, otherwise its own. */
+    fun jpmModules(literal: JsonStringLiteral): List<JpmModuleInfo> {
+        val dir = folder(literal) ?: return emptyList()
+        infos(literal).firstOrNull { it.workspace && isFolder(it.projectDir, dir) }?.let { return it.modules }
+        return listOfNotNull(jpmModule(literal))
+    }
+
+    private fun infos(literal: JsonStringLiteral): List<JpmProjectInfo> = literal.project.getService(JpmSync::class.java)?.infos.orEmpty()
+
+    private fun folder(literal: JsonStringLiteral): java.nio.file.Path? =
+        literal.containingFile.originalFile.virtualFile?.parent?.let { it.fileSystem.getNioPath(it) }
+
+    private fun isFolder(reported: String, dir: java.nio.file.Path): Boolean =
+        runCatching { java.nio.file.Path.of(reported).toRealPath() == dir.toRealPath() }.getOrDefault(false)
 
     private fun directory(literal: JsonStringLiteral, file: com.intellij.openapi.vfs.VirtualFile?): PsiElement? =
         file?.let { com.intellij.psi.PsiManager.getInstance(literal.project).findDirectory(it) }
@@ -178,13 +191,14 @@ object JpmManifest {
         }
 
         override fun handleElementRename(newElementName: String): PsiElement = element
+    }
 
-        private fun resourceDirs(literal: JsonStringLiteral): List<com.intellij.openapi.vfs.VirtualFile> {
-            val dir = literal.containingFile.originalFile.virtualFile?.parent ?: return emptyList()
-            val reported = jpmModule(literal)?.resourceDir?.let { com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(java.nio.file.Path.of(it)) }
-            if (reported != null) return listOf(reported)
-            return listOf("src/assets", "src/main/resources").mapNotNull { dir.findFileByRelativePath(it) }
-        }
+    /** The module's resource folders, which `filter` globs are relative to. */
+    fun resourceDirs(literal: JsonStringLiteral): List<com.intellij.openapi.vfs.VirtualFile> {
+        val dir = literal.containingFile.originalFile.virtualFile?.parent ?: return emptyList()
+        val reported = jpmModule(literal)?.resourceDir?.takeIf { it.isNotEmpty() }?.let { com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(java.nio.file.Path.of(it)) }
+        if (reported != null) return listOf(reported)
+        return listOf("src/assets", "src/main/resources").mapNotNull { dir.findFileByRelativePath(it) }
     }
 
     /** The library jpm made for a dependency (its jar, under External Libraries), or the workspace module it names. */

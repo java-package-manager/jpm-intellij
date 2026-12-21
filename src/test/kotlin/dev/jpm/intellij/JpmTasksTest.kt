@@ -35,13 +35,13 @@ class JpmTasksTest {
     @Test
     fun aBareProjectOffersOnlyWhatRuns() {
         val info = project(false, module("lib", "/p"))
-        assertEquals(listOf("build", "clean", "build --release", "build --bundle", "install", "update", "update --check"), labels(info))
+        assertEquals(listOf("build", "check", "clean", "build --release", "build --bundle", "install", "update", "update --check"), labels(info))
     }
 
     @Test
     fun testsAndMainAddTheirTasks() {
         val info = project(false, module("app", "/p", main = mapOf("main" to "a.App"), tests = true))
-        assertEquals(listOf("build", "test", "start", "dev", "clean", "build --release", "build --bundle", "build --native",
+        assertEquals(listOf("build", "test", "start", "dev", "check", "clean", "build --release", "build --bundle", "build --native",
             "install", "update", "update --check"), labels(info))
     }
 

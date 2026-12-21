@@ -11,7 +11,9 @@
       <li>Completion and validation in the settings files of the project's extensions (<code>jpm-format.jsonc</code>, <code>mc-publish.jsonc</code>, ...), from the schema each extension declares (jpm 0.26 and newer).</li>
       <li>Finds jpm projects in nested folders too, and loads each of them.</li>
       <li>Reloads by itself when <code>project.jsonc</code> or <code>project.lock</code> change.</li>
-      <li>A jpm tool window with the project's tasks and scripts: build, test, start, dev, publish and more.</li>
+      <li>A jpm tool window with the project's tasks and scripts: build, test, check, start, dev, publish and more, each with a
+          keyboard shortcut if you give it one.</li>
+      <li>Runs <code>jpm check</code> before a commit, when turned on in the commit options.</li>
       <li>Moves Maven and Gradle projects to jpm with <code>jpm import</code>: review and edit the manifests first, switch to jpm's layout, delete the old build, and find what still uses Gradle or Maven.</li>
       <li>Formats files with <code>jpm format</code> when they are saved, in projects that declare jpm-format as an extension.</li>
       <li>Runs jpm-format's language server in those projects: its findings in Java, Properties, JSON, XML, Markdown, YAML, TOML and every other file it formats appear as you type, with their fixes as quick fixes.</li>
@@ -25,6 +27,7 @@
     <depends>com.intellij.java</depends>
     <depends>com.intellij.modules.json</depends>
     <depends>com.intellij.modules.lsp</depends>
+    <depends>com.intellij.modules.vcs</depends>
 
     <resource-bundle>messages.JpmBundle</resource-bundle>
 
@@ -58,6 +61,9 @@
         <externalAnnotator language="JSON" implementationClass="dev.jpm.intellij.JpmCheckAnnotator"/>
         <completion.contributor language="JSON" implementationClass="dev.jpm.intellij.JpmVersionCompletion" order="first"/>
         <completion.contributor language="JSON" implementationClass="dev.jpm.intellij.JpmCoordinateCompletion" order="first"/>
+        <completion.contributor language="JSON" implementationClass="dev.jpm.intellij.JpmManifestCompletion" order="first"/>
+        <generatedSourcesFilter implementation="dev.jpm.intellij.JpmGeneratedLockfile"/>
+        <checkinHandlerFactory implementation="dev.jpm.intellij.JpmCommitCheckFactory"/>
         <localInspection language="JSON" shortName="JpmNewerVersion" displayName="A dependency with a newer release"
                          groupName="jpm" enabledByDefault="true" level="WEAK WARNING"
                          implementationClass="dev.jpm.intellij.JpmNewerVersionInspection"/>
@@ -78,6 +84,7 @@
     <projectListeners>
         <listener class="dev.jpm.intellij.JpmFileListener" topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
         <listener class="dev.jpm.intellij.JpmFormatLspRestarter" topic="dev.jpm.intellij.JpmSync$Listener"/>
+        <listener class="dev.jpm.intellij.JpmTaskActionRegistrar" topic="dev.jpm.intellij.JpmSync$Listener"/>
     </projectListeners>
 
     <actions>

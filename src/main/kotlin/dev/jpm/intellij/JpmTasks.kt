@@ -24,6 +24,7 @@ object JpmTasks {
         if (info.modules.any { it.hasTests }) lifecycle.add(JpmTask("test", listOf("test"), "run the tests", dir))
         val runnable = info.modules.filter { !it.main.isNullOrEmpty() }
         if (runnable.size == 1) lifecycle.addAll(runTasks(runnable[0], Path.of(runnable[0].dir)))
+        lifecycle.add(JpmTask("check", listOf("check"), "every check, then the tests, as in CI", dir))
         lifecycle.add(JpmTask("clean", listOf("clean"), "remove build output", dir))
         groups.add(JpmTaskGroup("Lifecycle", lifecycle))
 

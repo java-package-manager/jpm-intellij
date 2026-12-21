@@ -7,6 +7,8 @@ import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.keymap.KeymapUtil
+import com.intellij.openapi.keymap.impl.ui.EditKeymapsDialog
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.DumbAwareAction
@@ -16,6 +18,7 @@ import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.ui.ColoredTreeCellRenderer
 import com.intellij.ui.DoubleClickListener
+import com.intellij.ui.PopupHandler
 import com.intellij.ui.ScrollPaneFactory
 import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.content.ContentFactory
@@ -47,7 +50,7 @@ class JpmToolWindowFactory : ToolWindowFactory, DumbAware {
 /** A row of the tree: a group, a task that runs `jpm <args>`, a module or a dependency. */
 private sealed class Item(val label: String, val icon: Icon?) {
     class Group(label: String, icon: Icon? = AllIcons.Nodes.ConfigFolder) : Item(label, icon)
-    class Command(label: String, val args: List<String>, val hint: String? = null, val dir: Path? = null) :
+    class Command(label: String, val args: List<String>, val hint: String? = null, val dir: Path? = null, val actionId: String? = null) :
         Item(label, AllIcons.Nodes.ConfigFolder)
     class ModuleNode(label: String, val version: String?) : Item(label, AllIcons.Nodes.Module)
     class ProjectNode(label: String, val path: String) : Item(label, JpmIcons.Jpm)
@@ -59,6 +62,36 @@ private class JpmToolWindowPanel(private val project: Project) : SimpleToolWindo
     private val root = DefaultMutableTreeNode()
     private val model = DefaultTreeModel(root)
     private val tree = Tree(model)
+
+    private val runAction = object : DumbAwareAction("Run", "Run the selected jpm command", AllIcons.Actions.Execute) {
+        override fun actionPerformed(e: AnActionEvent) {
+            runSelected()
+        }
+
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabled = selected() is Item.Command
+        }
+
+        override fun getActionUpdateThread() = ActionUpdateThread.EDT
+    }
+
+    private val assignShortcutAction = object : DumbAwareAction("Assign Shortcut…", "Choose a keyboard shortcut for the selected jpm command", null) {
+        override fun actionPerformed(e: AnActionEvent) {
+            val id = (selected() as? Item.Command)?.actionId ?: return
+            JpmTaskActions.register(listOf(id))
+            EditKeymapsDialog(project, id).show()
+            (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.let(model::nodeChanged)
+        }
+
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabled = (selected() as? Item.Command)?.actionId != null
+        }
+
+        override fun getActionUpdateThread() = ActionUpdateThread.EDT
+    }
+
+    /** The action ids of the tasks shown, by command and folder. */
+    private var actionIds: Map<Pair<List<String>, Path>, String> = emptyMap()
 
     init {
         tree.isRootVisible = false
@@ -75,6 +108,7 @@ private class JpmToolWindowPanel(private val project: Project) : SimpleToolWindo
         })
         setContent(ScrollPaneFactory.createScrollPane(tree, true))
         toolbar = createToolbar()
+        PopupHandler.installPopupMenu(tree, DefaultActionGroup(runAction, assignShortcutAction), "JpmToolWindowPopup")
         project.messageBus.connect(this).subscribe(JpmSync.TOPIC, JpmSync.Listener { rebuild() })
         rebuild()
     }
@@ -82,17 +116,7 @@ private class JpmToolWindowPanel(private val project: Project) : SimpleToolWindo
     private fun createToolbar(): javax.swing.JComponent {
         val group = DefaultActionGroup()
         group.add(ActionManager.getInstance().getAction("Jpm.Reload"))
-        group.add(object : DumbAwareAction("Run", "Run the selected jpm command", AllIcons.Actions.Execute) {
-            override fun actionPerformed(e: AnActionEvent) {
-                runSelected()
-            }
-
-            override fun update(e: AnActionEvent) {
-                e.presentation.isEnabled = selected() is Item.Command
-            }
-
-            override fun getActionUpdateThread() = ActionUpdateThread.EDT
-        })
+        group.add(runAction)
         group.add(object : DumbAwareAction("Why Is It Here?", "Show how the project gets the selected dependency (jpm why)", AllIcons.Actions.Find) {
             override fun actionPerformed(e: AnActionEvent) {
                 val dep = selected() as? Item.Dependency ?: return
@@ -130,6 +154,7 @@ private class JpmToolWindowPanel(private val project: Project) : SimpleToolWindo
 
     private fun rebuild() {
         root.removeAllChildren()
+        actionIds = JpmTaskActions.tasks(project).entries.associate { (id, t) -> (t.args to t.dir) to id }
         val sync = JpmSync.get(project)
         val infos = sync.infos
         val dir = Jpm.baseDir(project)
@@ -187,7 +212,8 @@ private class JpmToolWindowPanel(private val project: Project) : SimpleToolWindo
 
     private fun fill(info: JpmProjectInfo, top: DefaultMutableTreeNode) {
         fun node(item: Item, parent: DefaultMutableTreeNode = top) = DefaultMutableTreeNode(item).also { parent.add(it) }
-        fun task(t: JpmTask, parent: DefaultMutableTreeNode) = node(Item.Command(t.label, t.args, t.hint, t.dir), parent)
+        fun task(t: JpmTask, parent: DefaultMutableTreeNode) =
+            node(Item.Command(t.label, t.args, t.hint, t.dir, actionIds[t.args to t.dir]), parent)
 
         for (group in JpmTasks.forProject(info)) {
             if (group.tasks.isEmpty()) continue
@@ -232,6 +258,8 @@ private class JpmToolWindowPanel(private val project: Project) : SimpleToolWindo
                 is Item.Command -> {
                     icon = AllIcons.Actions.Execute
                     append(item.label)
+                    item.actionId?.let { KeymapUtil.getFirstKeyboardShortcutText(it) }?.takeIf { it.isNotEmpty() }
+                        ?.let { append("  $it", SimpleTextAttributes.GRAYED_BOLD_ATTRIBUTES) }
                     item.hint?.let { append("  $it", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
                 }
                 is Item.ProjectNode -> {
