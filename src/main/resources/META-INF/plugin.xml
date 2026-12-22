@@ -16,7 +16,7 @@
       <li>Runs <code>jpm check</code> before a commit, when turned on in the commit options.</li>
       <li>Moves Maven and Gradle projects to jpm with <code>jpm import</code>: review and edit the manifests first, switch to jpm's layout, delete the old build, and find what still uses Gradle or Maven.</li>
       <li>Formats files with <code>jpm format</code> when they are saved, in projects that declare jpm-format as an extension.</li>
-      <li>Runs jpm-format's language server in those projects: its findings in Java, Properties, JSON, XML, Markdown, YAML, TOML and every other file it formats appear as you type, with their fixes as quick fixes.</li>
+      <li>Runs jpm's language server: problems in <code>project.jsonc</code>, and what extensions such as jpm-format find in Java and other files, appear as you type, with their fixes as quick fixes.</li>
       <li>Checks for jpm upgrades and global extension updates when the IDE starts, and offers or installs them; a setting takes jpm's canary prereleases too.</li>
       <li>Creates jpm projects and modules: jpm is a build system in the Java New Project and New Module wizards, and new modules join the jpm workspace they are created in.</li>
     </ul>
@@ -48,7 +48,7 @@
                     factoryClass="dev.jpm.intellij.JpmToolWindowFactory"/>
 
         <actionOnSave implementation="dev.jpm.intellij.JpmFormatOnSave"/>
-        <platform.lsp.integrationProvider implementation="dev.jpm.intellij.JpmFormatLspProvider"/>
+        <platform.lsp.integrationProvider implementation="dev.jpm.intellij.JpmLspProvider"/>
 
         <configurationType implementation="dev.jpm.intellij.JpmConfigurationType"/>
 
@@ -67,9 +67,6 @@
         <localInspection language="JSON" shortName="JpmNewerVersion" displayName="A dependency with a newer release"
                          groupName="jpm" enabledByDefault="true" level="WEAK WARNING"
                          implementationClass="dev.jpm.intellij.JpmNewerVersionInspection"/>
-        <localInspection language="JSON" shortName="JpmMissingPath" displayName="A path in project.jsonc that does not exist"
-                         groupName="jpm" enabledByDefault="true" level="WARNING"
-                         implementationClass="dev.jpm.intellij.JpmMissingPathInspection"/>
     </extensions>
 
     <extensions defaultExtensionNs="JavaScript.JsonSchema">
@@ -83,7 +80,7 @@
 
     <projectListeners>
         <listener class="dev.jpm.intellij.JpmFileListener" topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
-        <listener class="dev.jpm.intellij.JpmFormatLspRestarter" topic="dev.jpm.intellij.JpmSync$Listener"/>
+        <listener class="dev.jpm.intellij.JpmLspRestarter" topic="dev.jpm.intellij.JpmSync$Listener"/>
         <listener class="dev.jpm.intellij.JpmTaskActionRegistrar" topic="dev.jpm.intellij.JpmSync$Listener"/>
     </projectListeners>
 

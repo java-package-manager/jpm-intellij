@@ -11,9 +11,9 @@ import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * jpm's own warnings and errors about a project.jsonc, at the line they are about: what `jpm check` reports for the
- * manifest, the dependencies and the license, asked over the protocol once the file is saved. Paths that do not exist
- * are [JpmMissingPathInspection]'s, so they are not asked for twice.
+ * The dependencies in a project.jsonc that jpm cannot resolve, at the line they are about: what `jpm check` reports for
+ * them, asked over the protocol once the file is saved. `jpm lsp` ([JpmLspProvider]) finds the other problems while you
+ * type, but does not resolve dependencies.
  */
 class JpmCheckAnnotator : ExternalAnnotator<JpmCheckAnnotator.Input, List<JpmCheckAnnotator.Found>>() {
     class Input(val manifest: Path, val stamp: Long)
@@ -33,7 +33,8 @@ class JpmCheckAnnotator : ExternalAnnotator<JpmCheckAnnotator.Input, List<JpmChe
         val key = input.manifest.toAbsolutePath().normalize()
         cache[key]?.takeIf { it.first == input.stamp }?.let { return it.second }
         val found = try {
-            JpmApi.check(key.parent, CHECKS).filter { p -> p.file() == null || p.file().toAbsolutePath().normalize() == key }
+            JpmApi.check(key.parent, listOf(CHECK)).filter { p -> p.check() == CHECK }
+                .filter { p -> p.file() == null || p.file().toAbsolutePath().normalize() == key }
                 .map { Found(it.line() ?: 1, it.severity() ?: "error", it.message() + (it.hint()?.let { h -> " ($h)" } ?: "")) }
         } catch (e: Exception) {
             emptyList()
@@ -58,7 +59,7 @@ class JpmCheckAnnotator : ExternalAnnotator<JpmCheckAnnotator.Input, List<JpmChe
     }
 
     companion object {
-        val CHECKS = listOf("manifest", "dependencies", "license")
+        const val CHECK = "dependencies"
         private val cache = ConcurrentHashMap<Path, Pair<Long, List<Found>>>()
     }
 }

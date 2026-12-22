@@ -16,7 +16,7 @@ Facts for AI agents working on jpm-intellij. Reasons are in [CONTRIBUTING.md](CO
 
 - `src/main/kotlin/dev/jpm/intellij/`: `Jpm.kt` runs jpm, `JpmModel.kt` reads its output, `JpmSync.kt` and
   `JpmProjectSetup.kt` load a project into the IDE, `JpmToolWindow.kt` and `JpmTasks.kt` are the tool
-  window, `JpmMigration.kt` imports Maven and Gradle builds, the wizards create projects.
+  window, `JpmLsp.kt` starts jpm's language server, `JpmMigration.kt` imports Maven and Gradle builds, the wizards create projects.
 - `src/main/resources/META-INF/plugin.xml`: extension points. `src/test/kotlin`: tests.
 - `ROADMAP.md`: what is not done yet; remove an item once it is done.
 
