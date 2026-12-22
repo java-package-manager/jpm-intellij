@@ -77,6 +77,20 @@ class JpmTasksTest {
     }
 
     @Test
+    fun commandsWithAnAllFlagAreTasksWithItToo() {
+        val info = project(false, module("lib", "/p"))
+        val flag = JpmCommandOption("--all", null, false, "every rule")
+        info.extensionList = listOf(JpmExtensionInfo("a/tool", "github:a/tool", "project", "1.0.0", null, listOf(
+            JpmExtensionCommand("lint", "report problems", options = listOf(flag)),
+            JpmExtensionCommand("tool run", null, options = listOf(JpmCommandOption("--all", "dir", false, null))),
+        )))
+        val tasks = JpmTasks.forProject(info).single { it.name == "tool" }.tasks
+        assertEquals(listOf("lint", "lint --all", "tool run"), tasks.map { it.label })
+        assertEquals(listOf("lint", "--all"), tasks[1].args)
+        assertEquals("every rule", tasks[1].hint)
+    }
+
+    @Test
     fun workspaceModulesGetTheirOwnTasks() {
         val api = module("api", "/p/api")
         val app = module("app", "/p/app", main = mapOf("main" to "a.App"), tests = true, scripts = listOf("gen"))

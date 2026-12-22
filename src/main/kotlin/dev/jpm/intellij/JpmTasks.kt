@@ -11,7 +11,8 @@ data class JpmTaskGroup(val name: String, val tasks: List<JpmTask>)
  * The commands that can actually run for a project or module: no test task without tests, no start, dev
  * or native build without a main (a bundle without one is a flat jar, as plugins need), and the commands of
  * the extensions the project can run, as their manifests describe them (jpm's extensions/list): first the aliases
- * that several extensions may share (`publish`), then each extension's own commands under the last part of its id.
+ * that several extensions may share (`publish`), then each extension's own commands under the last part of its id,
+ * those with an `--all` flag once more with it (`lint --all`).
  */
 object JpmTasks {
     /** The tasks of a whole jpm project (in a workspace: of every module, run from its root). */
@@ -45,7 +46,7 @@ object JpmTasks {
         val aliases = runnables.filter { it.alias }
         if (aliases.isNotEmpty()) groups.add(JpmTaskGroup("Aliases", aliases.map { JpmTask(it.name, it.words, it.description, dir) }))
         for (e in info.extensionList) {
-            val tasks = e.commands.map { c -> JpmTask(c.name, c.name.split(" ").filter { it.isNotEmpty() }, c.description, dir) }
+            val tasks = e.commands.flatMap { extensionTasks(it, dir) }
             if (tasks.isNotEmpty()) groups.add(JpmTaskGroup(e.shortName + if (e.source == "global") " (global)" else "", tasks))
         }
 
@@ -65,6 +66,13 @@ object JpmTasks {
         if (!m.main.isNullOrEmpty()) out.add(JpmTask("build --native", listOf("build", "--native"), null, dir))
         for (s in m.scripts.orEmpty()) out.add(JpmTask("run $s", listOf("run", s), null, dir))
         return out
+    }
+
+    private fun extensionTasks(c: JpmExtensionCommand, dir: Path): List<JpmTask> {
+        val words = c.name.split(" ").filter { it.isNotEmpty() }
+        val all = c.options.find { it.name == "--all" && it.argument == null }
+        return listOfNotNull(JpmTask(c.name, words, c.description, dir),
+            all?.let { JpmTask("${c.name} --all", words + "--all", it.description, dir) })
     }
 
     private fun runTasks(m: JpmModuleInfo, dir: Path): List<JpmTask> {
