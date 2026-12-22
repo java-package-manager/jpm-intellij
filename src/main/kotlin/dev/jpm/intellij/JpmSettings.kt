@@ -33,7 +33,7 @@ class JpmSettingsState : BaseState() {
     /** Run `jpm format` on files when they are saved, in projects that declare jpm-format. */
     var formatOnSave by property(true)
 
-    /** Run jpm-format's language server (`jpm format lsp`) in projects that declare jpm-format. */
+    /** Run jpm's language server (`jpm lsp`), which runs those of the extensions, in jpm projects. */
     var languageServer by property(true)
 
     /** Install jpm upgrades and global extension updates found when the IDE starts, instead of offering them. */
@@ -108,9 +108,9 @@ class JpmConfigurable : BoundConfigurable("jpm") {
                     .comment("In projects that declare jpm-format in their \"extensions\"")
             }
             row {
-                checkBox("Show jpm format's findings as you type")
+                checkBox("Show problems as you type")
                     .bindSelected({ state.languageServer }, { state.languageServer = it })
-                    .comment("Runs jpm format lsp in projects that declare jpm-format, for every file type it formats")
+                    .comment("Runs jpm lsp: problems in project.jsonc, and what extensions such as jpm-format find in other files")
             }
             group("Updates") {
                 row {
@@ -161,7 +161,7 @@ class JpmConfigurable : BoundConfigurable("jpm") {
         super.apply()
         JpmAnalytics.get().update()
         if (JpmSettings.get().state.jpmPath != before || JpmSettings.get().state.languageServer != server) {
-            JpmFormatLspProvider.restartAll()
+            JpmLspProvider.restartAll()
         }
         if (JpmSettings.get().state.jpmPath != before) {
             JpmSchemaProvider.forget()

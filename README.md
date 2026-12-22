@@ -1,8 +1,8 @@
 # jpm for IntelliJ IDEA
 
-Adds support for [jpm](https://github.com/java-package-manager/jpm) projects in IntelliJ IDEA: project setup and reloads, `project.jsonc` completion and validation, dependency and task views, run configurations, and project migration from Maven or Gradle. A reload also hands each module's `javacArgs`, and the flags jpm adds for a named module such as `--add-reads`, to IntelliJ's compiler settings, so the editor reads the code the way jpm compiles it. It can also format files on save when the project uses jpm-format, and runs jpm-format's language server there, so its findings in Java and every other file type it formats show up as you type, with their fixes as quick fixes.
+Adds support for [jpm](https://github.com/java-package-manager/jpm) projects in IntelliJ IDEA: project setup and reloads, `project.jsonc` completion and validation, dependency and task views, run configurations, and project migration from Maven or Gradle. A reload also hands each module's `javacArgs`, and the flags jpm adds for a named module such as `--add-reads`, to IntelliJ's compiler settings, so the editor reads the code the way jpm compiles it. It can also format files on save when the project uses jpm-format. It runs jpm's language server (`jpm lsp`), so problems in `project.jsonc`, and what extensions such as jpm-format find in Java and other files, show up as you type, with their fixes as quick fixes. Extensions installed with `jpm add -g` count in every jpm project.
 
-Requires IntelliJ IDEA 2026.1 or newer and jpm 0.24.0 or newer. The plugin can offer to install jpm if it is missing.
+Requires IntelliJ IDEA 2026.1 or newer and jpm 0.24.0 or newer; problems as you type need jpm 0.35.0, and jpm-format's a jpm-format newer than 0.20.0. The plugin can offer to install jpm if it is missing.
 
 ## Install
 
