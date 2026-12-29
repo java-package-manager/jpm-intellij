@@ -1,5 +1,8 @@
 package dev.jpm.intellij
 
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.ProgressManager
 import dev.jpm.api.client.JpmClient
 import dev.jpm.api.client.JpmError
 import dev.jpm.api.client.JpmNotInstalled
@@ -7,8 +10,13 @@ import dev.jpm.api.client.LoadOptions
 import dev.jpm.api.client.ProtocolMismatch
 import dev.jpm.api.model.Classpaths
 import dev.jpm.api.model.Module
+import dev.jpm.api.model.Package
 import dev.jpm.api.model.Project
 import java.nio.file.Path
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Talks to jpm over its protocol (`jpm api`) with jpm's client, dev.jpm:jpm-api, and turns its answers into the
@@ -21,7 +29,40 @@ object JpmApi {
         Regex("<version>\\s*([^<\\s]+)\\s*</version>").find(xml)?.groupValues?.get(1) ?: "unknown"
     }
 
-    private fun <T> connect(dir: Path, block: (JpmClient) -> T): T {
+    private const val CALL_SECONDS = 120L
+
+    /** Asks jpm, and ends it when it takes longer than [seconds] (null for no limit) or the caller is cancelled. */
+    private fun <T> connect(dir: Path, seconds: Long? = CALL_SECONDS, block: (JpmClient) -> T): T = interruptible(seconds) { connected(dir, block) }
+
+    /**
+     * Runs [work] on a pooled thread and waits for it. When the caller's progress is cancelled, or after [seconds], the
+     * thread is interrupted, on which the client ends its jpm.
+     */
+    internal fun <T> interruptible(seconds: Long?, work: () -> T): T {
+        val future = ApplicationManager.getApplication().executeOnPooledThread(Callable { work() })
+        val start = System.nanoTime()
+        try {
+            while (true) {
+                ProgressManager.checkCanceled()
+                try {
+                    return future.get(50, TimeUnit.MILLISECONDS)
+                } catch (e: TimeoutException) {
+                    if (seconds != null && System.nanoTime() - start > TimeUnit.SECONDS.toNanos(seconds)) {
+                        throw JpmSync.LoadException("jpm did not answer within $seconds seconds")
+                    }
+                } catch (e: ExecutionException) {
+                    throw e.cause ?: e
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw ProcessCanceledException(e)
+                }
+            }
+        } finally {
+            future.cancel(true)
+        }
+    }
+
+    private fun <T> connected(dir: Path, block: (JpmClient) -> T): T {
         val exe = Jpm.executable() ?: throw JpmNotFoundException()
         val client = try {
             JpmClient.start(listOf(exe.toString(), "api"), dir, mapOf("JPM_COLOR" to "0"), "jpm-intellij", pluginVersion)
@@ -35,25 +76,44 @@ object JpmApi {
         return client.use(block)
     }
 
+    /**
+     * The project at [dir], with its classpaths, as the plugin's model. When jpm answers only in part, the
+     * [JpmSync.LoadException] has what it did tell: on top of [previous], the last load, when the project itself is
+     * what jpm cannot load, so that updated dependencies reach the IDE all the same.
+     */
+    fun load(dir: Path, previous: JpmProjectInfo? = null): JpmProjectInfo = connect(dir, null) { client ->
+        val failures = LinkedHashSet<String>()
+        fun <R> ask(call: () -> R): R? = try {
+            call()
+        } catch (e: JpmError) {
+            failures.add(describe(e))
+            null
+        }
+        val project = ask { client.load(dir, LoadOptions.withSources()) }
+        val classpaths = if (project != null || previous != null) ask { client.classpaths(dir, emptyList()) } else null
+        val info = when {
+            project != null -> info(project, classpaths ?: emptyMap(), client.jpmVersion())
+            previous != null && classpaths != null -> withClasspaths(previous, classpaths)
+            else -> null
+        }
+        if (project != null) {
+            val extensions = ask { client.extensions(dir) }
+            info?.extensionList = extensions?.map(::extension) ?: previous?.extensionList.orEmpty()
+        }
+        if (failures.isNotEmpty()) throw JpmSync.LoadException(failures.joinToString("\n"), info)
+        info!!
+    }
 
-    /** The project at [dir], with its classpaths, as the plugin's model. */
-    fun load(dir: Path): JpmProjectInfo = connect(dir) { client ->
-        val project = try {
-            client.load(dir, LoadOptions.withSources())
-        } catch (e: JpmError) {
-            throw JpmSync.LoadException(describe(e))
+    /** [last] with the packages of [classpaths]; a module that jpm does not tell about keeps what it had. */
+    fun withClasspaths(last: JpmProjectInfo, classpaths: Map<String, Classpaths>): JpmProjectInfo = last.copy().apply {
+        modules = last.modules.map { m ->
+            val cp = classpaths[m.name] ?: return@map m
+            val sources = m.ideDependencies.orEmpty().associate { (it.id to it.version) to it.sources }
+            m.copy().apply {
+                ideDependencies = ideDependencies(cp) { p -> sources[p.id() to p.version()] }
+                graph = graph(cp)
+            }
         }
-        val classpaths = try {
-            client.classpaths(dir, emptyList())
-        } catch (e: JpmError) {
-            throw JpmSync.LoadException(describe(e))
-        }
-        val extensions = try {
-            client.extensions(dir)
-        } catch (e: JpmError) {
-            throw JpmSync.LoadException(describe(e))
-        }
-        info(project, classpaths, client.jpmVersion()).apply { extensionList = extensions.map(::extension) }
     }
 
     /** jpm's version, its global extensions and, with protocol 1.6, the JDKs it finds ([JpmMachine]). */
@@ -169,7 +229,7 @@ object JpmApi {
                 module = d.module()
             }
         }
-        ideDependencies = cp?.let { ideDependencies(m, it) }.orEmpty()
+        ideDependencies = cp?.let { ideDependencies(m, it) } ?: ideDependencies(m.packages().orEmpty())
         graph = cp?.let { graph(it) }.orEmpty()
     }
 
@@ -216,10 +276,14 @@ object JpmApi {
      * otherwise test.
      */
     fun ideDependencies(m: Module, cp: Classpaths): List<JpmIdeDependency> {
+        val sources = m.packages().associate { it.id() to it.sources() }
+        return ideDependencies(cp) { p -> sources[p.id()]?.toString() }
+    }
+
+    private fun ideDependencies(cp: Classpaths, sources: (Package) -> String?): List<JpmIdeDependency> {
         val compile = cp.compile().map { it.id() }.toSet()
         val runtime = cp.runtime().map { it.id() }.toSet()
-        val sources = m.packages().associate { it.id() to it.sources() }
-        val seen = LinkedHashMap<String, dev.jpm.api.model.Package>()
+        val seen = LinkedHashMap<String, Package>()
         for (p in cp.compile() + cp.runtime() + cp.testCompile() + cp.testRuntime()) seen.putIfAbsent(p.id(), p)
         return seen.values.mapNotNull { p ->
             val scope = when {
@@ -228,19 +292,23 @@ object JpmApi {
                 p.id() in runtime -> "runtime"
                 else -> "test"
             }
-            if (p.module() != null) {
-                JpmIdeDependency().apply { id = p.id(); this.scope = scope; module = p.module() }
-            } else if (p.jars().isEmpty()) {
-                null
-            } else {
-                JpmIdeDependency().apply {
-                    id = p.id()
-                    this.scope = scope
-                    version = p.version()
-                    jars = p.jars().map { it.toString() }
-                    this.sources = (p.sources() ?: sources[p.id()])?.toString()
-                }
-            }
+            ideDependency(p, scope, p.sources()?.toString() ?: sources(p))
+        }
+    }
+
+    /** The IDE's dependencies from a module's [packages] alone, for when jpm cannot tell its classpaths. */
+    fun ideDependencies(packages: List<Package>): List<JpmIdeDependency> =
+        packages.mapNotNull { p -> ideDependency(p, p.scope() ?: "compile", p.sources()?.toString()) }
+
+    private fun ideDependency(p: Package, scope: String, sources: String?): JpmIdeDependency? = when {
+        p.module() != null -> JpmIdeDependency().apply { id = p.id(); this.scope = scope; module = p.module() }
+        p.jars().orEmpty().isEmpty() -> null
+        else -> JpmIdeDependency().apply {
+            id = p.id()
+            this.scope = scope
+            version = p.version()
+            jars = p.jars().map { it.toString() }
+            this.sources = sources
         }
     }
 }

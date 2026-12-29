@@ -11,6 +11,17 @@ class JpmProjectInfo {
     var modules: List<JpmModuleInfo> = emptyList()
     /** The extensions this project can run: the ones it declares, then the global ones (jpm's extensions/list). */
     var extensionList: List<JpmExtensionInfo> = emptyList()
+
+    fun copy(): JpmProjectInfo = JpmProjectInfo().also {
+        it.jpmVersion = jpmVersion
+        it.projectDir = projectDir
+        it.name = name
+        it.version = version
+        it.workspace = workspace
+        it.scripts = scripts
+        it.modules = modules
+        it.extensionList = extensionList
+    }
 }
 
 /**
@@ -92,6 +103,32 @@ class JpmModuleInfo {
     /** Whether the module has test sources; worked out by the plugin after loading, not reported by jpm. */
     @Transient
     var hasTests: Boolean = false
+
+    fun copy(): JpmModuleInfo = JpmModuleInfo().also {
+        it.name = name
+        it.group = group
+        it.version = version
+        it.dir = dir
+        it.relativeDir = relativeDir
+        it.main = main
+        it.layout = layout
+        it.sourceDir = sourceDir
+        it.resourceDir = resourceDir
+        it.testDir = testDir
+        it.testResourceDir = testResourceDir
+        it.generatedSourceDir = generatedSourceDir
+        it.excludeDirs = excludeDirs
+        it.scripts = scripts
+        it.java = java
+        it.javaHome = javaHome
+        it.javaError = javaError
+        it.release = release
+        it.javacOptions = javacOptions
+        it.dependencies = dependencies
+        it.ideDependencies = ideDependencies
+        it.graph = graph
+        it.hasTests = hasTests
+    }
 }
 
 /** A dependency as declared in project.jsonc. */

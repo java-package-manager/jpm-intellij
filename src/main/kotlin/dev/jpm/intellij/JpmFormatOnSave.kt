@@ -4,6 +4,8 @@ import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.ide.actionsOnSave.impl.ActionsOnSaveFileDocumentManagerListener
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.execution.process.ProcessOutput
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.command.CommandProcessor
@@ -12,9 +14,11 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
+import java.util.concurrent.Callable
 
 /**
  * Runs `jpm format --stdin <file>` on every file saved in a jpm project that declares jpm-format in its
@@ -36,7 +40,7 @@ class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatin
         val sync = JpmSync.get(project)
         if (!declaresJpmFormat(path, sync.infos.orEmpty())) return
         val dir = rootFor(path, sync.roots()) ?: return
-        val formatted = withContext(Dispatchers.IO) { format(project, dir, path, text) } ?: return
+        val formatted = runInterruptible(Dispatchers.IO) { format(project, dir, path, text) } ?: return
         if (formatted == text) return
         edtWriteAction {
             if (document.modificationStamp != stamp || project.isDisposed) return@edtWriteAction
@@ -55,9 +59,7 @@ class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatin
             warnOnce(project, e.message.orEmpty())
             return null
         }
-        val handler = CapturingProcessHandler(cmd)
-        handler.processInput.use { it.write(text.toByteArray(StandardCharsets.UTF_8)) }
-        val out = handler.runProcess(TIMEOUT_MS)
+        val out = run(CapturingProcessHandler(cmd), text, TIMEOUT_MS)
         if (out.isTimeout || out.isCancelled) return null
         if (out.exitCode == 0) return out.stdout
         if (out.stdout.isEmpty() && text.isNotEmpty()) {
@@ -102,6 +104,30 @@ class JpmFormatOnSave : ActionsOnSaveFileDocumentManagerListener.DocumentUpdatin
                 .maxByOrNull { Path.of(it.projectDir).nameCount }
                 ?.extensionList.orEmpty()
                 .any { e -> e.source == "project" && (e.id == FORMAT_ID || e.commands.any { it.name == FORMAT_COMMAND }) }
+
+        /**
+         * Gives [input] to the process and waits for its output. The process, with those it started, does not outlive the
+         * call: not when it takes longer than [timeout], nor when the thread is interrupted because the save was cancelled
+         * (the handler itself waits uninterruptibly, hence the other thread).
+         */
+        fun run(handler: CapturingProcessHandler, input: String, timeout: Int): ProcessOutput {
+            try {
+                ApplicationManager.getApplication().executeOnPooledThread {
+                    try {
+                        handler.processInput.use { it.write(input.toByteArray(StandardCharsets.UTF_8)) }
+                    } catch (e: IOException) {
+                        log.debug(e)
+                    }
+                }
+                return ApplicationManager.getApplication().executeOnPooledThread(Callable { handler.runProcess(timeout) }).get()
+            } finally {
+                val process = handler.process
+                if (process.isAlive) {
+                    process.descendants().forEach { it.destroy() }
+                    process.destroy()
+                }
+            }
+        }
 
         fun edit(old: String, new: String): Edit {
             var prefix = 0

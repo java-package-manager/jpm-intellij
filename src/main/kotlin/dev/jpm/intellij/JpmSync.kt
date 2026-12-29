@@ -1,6 +1,5 @@
 package dev.jpm.intellij
 
-import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
@@ -8,7 +7,6 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
-import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
@@ -87,19 +85,16 @@ class JpmSync(private val project: Project) : Disposable {
                 this@JpmSync.indicator = indicator
                 JpmSchemaProvider.update()
                 val roots = roots()
-                val loaded = collectInfos(roots, previous) { dir ->
+                val loaded = collectInfos(roots, previous) { dir, last ->
                     indicator.checkCanceled()
                     indicator.text = "Loading the jpm project in ${relative(dir)}"
-                    JpmApi.load(dir).also { info ->
-                        indicator.checkCanceled()
-                        info.modules.forEach { it.hasTests = hasTestSources(it) }
-                    }
+                    JpmApi.load(dir, last)
                 }
+                indicator.checkCanceled()
                 val parsed = loaded.infos
-                if (parsed.isEmpty() && loaded.failures.isNotEmpty()) {
-                    fail(loaded.failures.joinToString("\n"))
-                    return
-                }
+                parsed.forEach { info -> info.modules.forEach { it.hasTests = hasTestSources(it) } }
+                error = loaded.failures.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                if (parsed.isEmpty() && loaded.failures.isNotEmpty()) return
                 ApplicationManager.getApplication().invokeAndWait({
                     if (!project.isDisposed) {
                         JpmProjectSetup.apply(project, parsed)
@@ -110,24 +105,17 @@ class JpmSync(private val project: Project) : Disposable {
                 infos = parsed
                 JpmSettingsSchemas.get(project).update(parsed)
                 previous = loaded.byRoot
-                error = loaded.failures.takeIf { it.isNotEmpty() }?.joinToString("\n")
-                if (loaded.failures.isNotEmpty()) {
-                    notify("Some jpm projects could not be loaded", loaded.failures.joinToString("\n") +
-                        "\nThey keep their last loaded state until they load again.", NotificationType.WARNING,
-                        listOf(NotificationAction.createSimple("Reload") { reload() }))
-                }
                 lastInputs = inputsHash()
                 parsed.flatMap { it.modules }.mapNotNull { m -> m.javaError?.let { "${m.name}: $it" } }.takeIf { it.isNotEmpty() }?.let {
-                    notify("The JDK for this project is not available", it.joinToString("\n"), NotificationType.WARNING)
+                    NotificationGroupManager.getInstance().getNotificationGroup("jpm")
+                        .createNotification("The JDK for this project is not available", notificationText(it.joinToString("\n")), NotificationType.WARNING)
+                        .notify(project)
                 }
             }
 
             override fun onThrowable(error: Throwable) {
-                if (error is JpmNotFoundException) fail(error.message ?: "jpm is not installed")
-                else {
-                    logger<JpmSync>().warn(error)
-                    fail(error.message ?: error.toString())
-                }
+                if (error !is JpmNotFoundException) logger<JpmSync>().warn(error)
+                this@JpmSync.error = error.message ?: error.toString()
             }
 
             override fun onFinished() {
@@ -145,25 +133,6 @@ class JpmSync(private val project: Project) : Disposable {
         if (!JpmSettings.get().state.autoReload) return
         alarm.cancelAllRequests()
         alarm.addRequest({ reload(explicit = false) }, 500)
-    }
-
-    private fun fail(message: String) {
-        error = message
-        val actions = if (Jpm.executable() == null) {
-            listOf(NotificationAction.createSimpleExpiring("Install jpm") { JpmInstaller.install(project) { reload() } },
-                NotificationAction.createSimple("Settings") {
-                    ShowSettingsUtil.getInstance().showSettingsDialog(project, JpmConfigurable::class.java)
-                })
-        } else {
-            listOf(NotificationAction.createSimple("Reload") { reload() })
-        }
-        notify("Could not load the jpm project", message, NotificationType.ERROR, actions)
-    }
-
-    private fun notify(title: String, content: String, type: NotificationType, actions: List<NotificationAction> = emptyList()) {
-        val n = NotificationGroupManager.getInstance().getNotificationGroup("jpm").createNotification(title, notificationText(content), type)
-        actions.forEach { n.addAction(it) }
-        n.notify(project)
     }
 
     private fun publish() {
@@ -189,9 +158,8 @@ class JpmSync(private val project: Project) : Disposable {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    class LoadException(message: String) : RuntimeException(message)
-
-
+    /** jpm could not load a project; [partial] is what it did tell about it, if anything. */
+    class LoadException(message: String, val partial: JpmProjectInfo? = null) : RuntimeException(message)
 
     class Loaded(val infos: List<JpmProjectInfo>, val byRoot: Map<Path, JpmProjectInfo>, val failures: List<String>)
 
@@ -199,9 +167,10 @@ class JpmSync(private val project: Project) : Disposable {
      * Loads each jpm project among [roots] once: a folder that a project loaded before it covers (its
      * workspace's modules) is not loaded again. Inside a workspace's folder only the modules its
      * project.jsonc lists are loaded; other project.jsonc files there are skipped. A project that fails to
-     * load keeps its [previous] load, so its modules stay, and is reported in [Loaded.failures].
+     * load keeps what jpm did tell about it, or else its [previous] load, so its modules stay, and is reported in
+     * [Loaded.failures]. [load] gets the folder and its previous load.
      */
-    fun collectInfos(roots: List<Path>, previous: Map<Path, JpmProjectInfo>, load: (Path) -> JpmProjectInfo): Loaded {
+    fun collectInfos(roots: List<Path>, previous: Map<Path, JpmProjectInfo>, load: (Path, JpmProjectInfo?) -> JpmProjectInfo): Loaded {
         val covered = HashSet<Path>()
         val infos = ArrayList<JpmProjectInfo>()
         val byRoot = LinkedHashMap<Path, JpmProjectInfo>()
@@ -212,10 +181,10 @@ class JpmSync(private val project: Project) : Disposable {
             val key = norm(dir)
             if (key in covered || workspaces.any { key.startsWith(it) }) continue
             val info = try {
-                load(dir)
+                load(dir, previous[key])
             } catch (e: LoadException) {
                 failures.add((if (roots.size > 1) relative(dir) + ": " else "") + e.message)
-                previous[key]
+                e.partial ?: previous[key]
             } ?: continue
             val projectDir = norm(Path.of(info.projectDir))
             if (infos.any { norm(Path.of(it.projectDir)) == projectDir }) continue

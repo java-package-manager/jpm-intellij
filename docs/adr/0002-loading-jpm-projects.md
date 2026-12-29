@@ -9,6 +9,16 @@ Status: accepted
   runs per load, so a jpm upgraded in between is picked up. It replaced `jpm info --json --ide`.
 - The schema of `project.jsonc` comes from the jpm that loads the project, because another jpm may have
   another schema (`JpmSync`, `JpmSettings`).
+- A project that jpm can only read in part still updates the IDE. Code that does not compile, often after a library
+  update with breaking changes, must not keep the old library on the classpath, since the editor would then not show the
+  errors. New jpm versions load such a project; with older ones the plugin puts the new classpaths into the last load, or
+  takes the packages of the load when there are no classpaths (`JpmApi.load`, `JpmSync.LoadException.partial`).
+- A failed load shows in the jpm tool window, not in a notification: manifests are often broken for a moment while they are
+  edited, and every reload would send another one (`JpmSync.error`).
+- jpm's client blocks and does not know the IDE's progress. Each connection therefore runs on a pooled thread, which is
+  interrupted when the caller is cancelled, the project closes or the plugin is unloaded; the client then ends its jpm.
+  Calls other than a load, which may download a lot, also end after two minutes (`JpmApi.interruptible`). Format on save
+  ends its jpm the same way (`JpmFormatOnSave.run`).
 - Loading may write `project.lock`; that is part of the load, not a new change to react to (`JpmSync`).
 - A `project.jsonc`, or a folder that may hold one, appearing, going or moving changes which projects
   there are (`JpmStartup`). `JpmFileListener` reloads a project when a manifest or the lockfile changes,
