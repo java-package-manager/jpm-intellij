@@ -114,7 +114,7 @@ class JpmProjectSetupTest : HeavyPlatformTestCase() {
 
             val roots = Jpm.findRoots(base)
             assertEquals(listOf(base.resolve("backend"), base.resolve("tools"), base.resolve("tools/app")), roots)
-            val infos = JpmSync.get(project).collectInfos(roots, emptyMap()) { dir ->
+            val infos = JpmSync.get(project).collectInfos(roots, emptyMap()) { dir, _ ->
                 JpmApi.load(dir)
             }.infos
             assertEquals(2, infos.size)
@@ -151,7 +151,7 @@ class JpmProjectSetupTest : HeavyPlatformTestCase() {
             val roots = Jpm.findRoots(base)
             assertEquals(4, roots.size)
             val ran = ArrayList<Path>()
-            val loaded = JpmSync.get(project).collectInfos(roots, emptyMap()) { dir ->
+            val loaded = JpmSync.get(project).collectInfos(roots, emptyMap()) { dir, _ ->
                 ran.add(dir)
                 JpmApi.load(dir)
             }
@@ -187,7 +187,7 @@ class JpmProjectSetupTest : HeavyPlatformTestCase() {
                     .map { m -> JpmModuleInfo().apply { name = m.fileName.toString(); this.dir = m.toString() } }
             }
             val ran = ArrayList<Path>()
-            val loaded = JpmSync.get(project).collectInfos(listOf(outside, ws, listed, unlisted, deep), emptyMap()) { dir ->
+            val loaded = JpmSync.get(project).collectInfos(listOf(outside, ws, listed, unlisted, deep), emptyMap()) { dir, _ ->
                 ran.add(dir)
                 if (dir == ws) info(dir, true, listed) else info(dir, false)
             }
@@ -210,20 +210,27 @@ class JpmProjectSetupTest : HeavyPlatformTestCase() {
                 modules = listOf(JpmModuleInfo().apply { this.name = name; this.dir = dir.toString() })
             }
             val sync = JpmSync.get(project)
-            val first = sync.collectInfos(listOf(a, b), emptyMap()) { dir -> info(dir, dir.fileName.toString()) }
+            val first = sync.collectInfos(listOf(a, b), emptyMap()) { dir, _ -> info(dir, dir.fileName.toString()) }
             assertEquals(listOf("a", "b"), first.infos.map { it.name })
 
-            val second = sync.collectInfos(listOf(a, b), first.byRoot) { dir ->
+            val second = sync.collectInfos(listOf(a, b), first.byRoot) { dir, _ ->
                 if (dir == b) throw JpmSync.LoadException("b/project.jsonc:3: unknown field \"oops\"") else info(dir, "a2")
             }
             assertEquals(listOf("a2", "b"), second.infos.map { it.name })
             assertEquals(1, second.failures.size)
             assertTrue(second.failures.single().contains("unknown field"))
 
-            val third = sync.collectInfos(listOf(a, b), emptyMap()) { dir ->
+            val third = sync.collectInfos(listOf(a, b), emptyMap()) { dir, _ ->
                 if (dir == b) throw JpmSync.LoadException("broken") else info(dir, "a")
             }
             assertEquals(listOf("a"), third.infos.map { it.name })
+
+            val fourth = sync.collectInfos(listOf(a, b), first.byRoot) { dir, last ->
+                assertSame(first.byRoot.values.single { it.projectDir == dir.toString() }, last)
+                if (dir == b) throw JpmSync.LoadException("does not compile", info(dir, "b2")) else info(dir, "a")
+            }
+            assertEquals(listOf("a", "b2"), fourth.infos.map { it.name })
+            assertEquals(listOf("b: does not compile"), fourth.failures.map { it.replace(Regex("^.*b: "), "b: ") })
         } finally {
             base.toFile().deleteRecursively()
         }

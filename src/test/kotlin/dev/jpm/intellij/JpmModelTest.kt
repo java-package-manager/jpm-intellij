@@ -53,6 +53,46 @@ class JpmModelTest {
         assertNull(m.ideDependencies!!.first { it.id == "g:driver" }.sources)
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun json(s: String) = Jsonc.parse(s) as Map<String, Any?>
+
+    /** A library updated to a version the code does not compile with still reaches the IDE. */
+    @Test
+    fun putsNewClasspathsIntoTheLastLoad() {
+        val lib = JpmIdeDependency().apply { id = "g:lib"; version = "1"; jars = listOf("/r/lib-1.jar"); sources = "/r/lib-1-sources.jar" }
+        val kept = JpmIdeDependency().apply { id = "g:kept"; version = "3"; jars = listOf("/r/kept-3.jar"); sources = "/r/kept-3-sources.jar" }
+        val last = JpmProjectInfo().apply {
+            name = "demo"
+            modules = listOf(JpmModuleInfo().apply { name = "app"; release = 21; hasTests = true; ideDependencies = listOf(lib, kept) },
+                JpmModuleInfo().apply { name = "other"; ideDependencies = listOf(kept) })
+        }
+        val classpaths = Results.classpaths(json("""{ "compile": [
+            { "id": "g:lib", "kind": "maven", "version": "2", "jars": ["/r/lib-2.jar"] },
+            { "id": "g:kept", "kind": "maven", "version": "3", "jars": ["/r/kept-3.jar"] }], "runtime": [], "testCompile": [], "testRuntime": [] }"""))
+        val now = JpmApi.withClasspaths(last, mapOf("app" to classpaths))
+        val app = now.modules.first()
+        assertEquals("demo", now.name)
+        assertEquals(21, app.release)
+        assertEquals(true, app.hasTests)
+        assertEquals(listOf("/r/lib-2.jar" to null, "/r/kept-3.jar" to "/r/kept-3-sources.jar"), app.ideDependencies!!.map { it.jars!!.single() to it.sources })
+        assertEquals("2", app.graph!!.getValue("g:lib").version)
+        assertEquals(listOf(kept), now.modules.last().ideDependencies)
+        assertEquals("the last load itself does not change", listOf(lib, kept), last.modules.first().ideDependencies)
+    }
+
+    @Test
+    fun takesThePackagesOfAProjectWithoutClasspaths() {
+        val project = Results.project(json("""{ "dir": "/p", "name": "demo", "version": "1", "workspace": false, "scripts": [], "modules": [{
+            "name": "demo", "dir": "/p", "layout": "jpm", "main": {}, "folders": { "sources": [], "resources": [], "tests": [], "testResources": [],
+            "generatedSources": [], "exclude": [] }, "jdk": { "spec": "21", "release": 21 }, "dependencies": [], "packages": [
+                { "id": "g:lib", "kind": "maven", "version": "2", "scope": "runtime", "jars": ["/r/lib-2.jar"], "sources": "/r/s.jar" },
+                { "id": "workspace:api", "kind": "workspace", "scope": "compile", "module": "api", "jars": [] }] }] }"""))
+        val found = JpmApi.info(project, emptyMap(), "0.41.0").modules.single().ideDependencies!!
+        assertEquals(listOf("g:lib" to "runtime", "workspace:api" to "compile"), found.map { it.id to it.scope })
+        assertEquals("/r/s.jar", found.first().sources)
+        assertEquals("api", found.last().module)
+    }
+
     @Test
     fun findsJpmProjectsInNestedFolders() {
         val root = tmp.root.toPath()

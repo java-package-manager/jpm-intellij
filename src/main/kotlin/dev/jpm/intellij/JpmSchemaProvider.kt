@@ -66,6 +66,9 @@ object JpmSchemaProvider : JsonSchemaFileProvider {
             Files.createDirectories(file.parent)
             Files.writeString(file, JpmApi.manifestSchema(exe.parent ?: Path.of(System.getProperty("user.home"))))
             file
+        } catch (e: java.util.concurrent.CancellationException) {
+            askedJpm = null
+            throw e
         } catch (e: Exception) {
             log.info("Could not ask jpm for its schema (schema/manifest)", e)
             null

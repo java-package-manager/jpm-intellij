@@ -176,6 +176,9 @@ private class JpmToolWindowPanel(private val project: Project) : SimpleToolWindo
                     sync.loading -> tree.emptyText.appendLine("Loading…")
                     Jpm.executable() == null -> {
                         tree.emptyText.appendLine("jpm is not installed")
+                        tree.emptyText.appendLine("Install jpm", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
+                            JpmInstaller.install(project) { sync.reload() }
+                        }
                         tree.emptyText.appendLine("Set its path", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
                             ShowSettingsUtil.getInstance().showSettingsDialog(project, JpmConfigurable::class.java)
                         }

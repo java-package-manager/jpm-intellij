@@ -8,6 +8,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import java.nio.file.Path
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -36,6 +37,8 @@ class JpmCheckAnnotator : ExternalAnnotator<JpmCheckAnnotator.Input, List<JpmChe
             JpmApi.check(key.parent, listOf(CHECK)).filter { p -> p.check() == CHECK }
                 .filter { p -> p.file() == null || p.file().toAbsolutePath().normalize() == key }
                 .map { Found(it.line() ?: 1, it.severity() ?: "error", it.message() + (it.hint()?.let { h -> " ($h)" } ?: "")) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emptyList()
         }
