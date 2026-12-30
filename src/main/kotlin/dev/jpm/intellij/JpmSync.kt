@@ -88,7 +88,8 @@ class JpmSync(private val project: Project) : Disposable {
                 val loaded = collectInfos(roots, previous) { dir, last ->
                     indicator.checkCanceled()
                     indicator.text = "Loading the jpm project in ${relative(dir)}"
-                    JpmApi.load(dir, last)
+                    indicator.text2 = ""
+                    JpmApi.load(dir, last) { indicator.text2 = it }
                 }
                 indicator.checkCanceled()
                 val parsed = loaded.infos

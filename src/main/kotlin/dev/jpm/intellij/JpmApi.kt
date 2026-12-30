@@ -6,8 +6,8 @@ import com.intellij.openapi.progress.ProgressManager
 import dev.jpm.api.client.JpmClient
 import dev.jpm.api.client.JpmError
 import dev.jpm.api.client.JpmNotInstalled
-import dev.jpm.api.client.LoadOptions
 import dev.jpm.api.client.ProtocolMismatch
+import dev.jpm.api.client.Results
 import dev.jpm.api.model.Classpaths
 import dev.jpm.api.model.Module
 import dev.jpm.api.model.Package
@@ -79,9 +79,12 @@ object JpmApi {
     /**
      * The project at [dir], with its classpaths, as the plugin's model. When jpm answers only in part, the
      * [JpmSync.LoadException] has what it did tell: on top of [previous], the last load, when the project itself is
-     * what jpm cannot load, so that updated dependencies reach the IDE all the same.
+     * what jpm cannot load, so that updated dependencies reach the IDE all the same. jpm is asked not to compile the
+     * workspace for it, which jpm knows since protocol 1.10. [progress] gets what jpm says it is doing.
      */
-    fun load(dir: Path, previous: JpmProjectInfo? = null): JpmProjectInfo = connect(dir, null) { client ->
+    fun load(dir: Path, previous: JpmProjectInfo? = null, progress: (String) -> Unit = {}): JpmProjectInfo = connect(dir, null) { client ->
+        client.onLog { level, message -> if (level == "info") progress(message.trim()) }
+        val path = dir.toAbsolutePath().toString()
         val failures = LinkedHashSet<String>()
         fun <R> ask(call: () -> R): R? = try {
             call()
@@ -89,8 +92,8 @@ object JpmApi {
             failures.add(describe(e))
             null
         }
-        val project = ask { client.load(dir, LoadOptions.withSources()) }
-        val classpaths = if (project != null || previous != null) ask { client.classpaths(dir, emptyList()) } else null
+        val project = ask { Results.project(client.call("project/load", mapOf("dir" to path, "sources" to true, "compile" to false))) }
+        val classpaths = if (project != null || previous != null) ask { classpaths(client.call("project/classpaths", mapOf("dir" to path, "compile" to false))) } else null
         val info = when {
             project != null -> info(project, classpaths ?: emptyMap(), client.jpmVersion())
             previous != null && classpaths != null -> withClasspaths(previous, classpaths)
@@ -103,6 +106,10 @@ object JpmApi {
         if (failures.isNotEmpty()) throw JpmSync.LoadException(failures.joinToString("\n"), info)
         info!!
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun classpaths(answer: Map<String, Any?>): Map<String, Classpaths> =
+        (answer["modules"] as? Map<String, Map<String, Any?>>).orEmpty().mapValues { (_, m) -> Results.classpaths(m) }
 
     /** [last] with the packages of [classpaths]; a module that jpm does not tell about keeps what it had. */
     fun withClasspaths(last: JpmProjectInfo, classpaths: Map<String, Classpaths>): JpmProjectInfo = last.copy().apply {

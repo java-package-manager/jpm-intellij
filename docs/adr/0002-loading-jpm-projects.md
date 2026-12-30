@@ -7,6 +7,9 @@ Status: accepted
 - The plugin reads a project over the jpm protocol (`jpm api`) with jpm's client, `dev.jpm:jpm-api`:
   `project/load` with sources, and `project/classpaths` for each package's scope (`JpmApi`). One `jpm api`
   runs per load, so a jpm upgraded in between is picked up. It replaced `jpm info --json --ide`.
+- The plugin asks jpm not to compile the workspace for a load (`compile: false`, protocol 1.10). jpm otherwise compiles the
+  modules that a named module is compiled with, which after a changed dependency is most of a workspace, and IntelliJ
+  compiles them itself. An older jpm ignores it. What jpm says it is doing shows below the progress (`JpmApi.load`).
 - The schema of `project.jsonc` comes from the jpm that loads the project, because another jpm may have
   another schema (`JpmSync`, `JpmSettings`).
 - A project that jpm can only read in part still updates the IDE. Code that does not compile, often after a library
